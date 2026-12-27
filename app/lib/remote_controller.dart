@@ -554,6 +554,7 @@ class RemoteController extends ChangeNotifier {
     }
     final String key = slot.activeKey;
     if (key.isEmpty) return false;
+    debugPrint('[pf] send key=$key busy=${slot.snapshot?.busy} text=${t.length}ch');
     try {
       if (slot.snapshot?.busy == true) {
         await c.steer(key, t);
@@ -567,9 +568,17 @@ class RemoteController extends ChangeNotifier {
       }
       return true;
     } on PfRemoteError catch (e) {
+      // timeout：请求已送到桥接、pi 只是没在 30s 内回（模拟器 ARM 转译常见）——
+      // 文字不退回，否则用户会重复发；只有「没送出去」的错误才退回。
+      if (e.code == 'timeout') {
+        debugPrint('[pf] send timeout (delivered, pi slow): ${e.message}');
+        return true;
+      }
+      debugPrint('[pf] send failed ${e.code}: ${e.message}');
       if (!_isNetworkError(e.code)) _toast('发送失败：${e.message}');
       return false;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[pf] send error: $e');
       return false;
     }
   }

@@ -122,6 +122,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
+  /// 已发出、pi 还没确认的消息（本地先上屏，正常聊天 APP 的做法）。
+  final List<String> _pending = <String>[];
+
   Future<void> _send() async {
     final String text = _input.text.trim();
     if (text.isEmpty) return;
@@ -132,8 +135,19 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         ..showSnackBar(SnackBar(content: Text('引擎启动中，稍后再发')));
       return;
     }
+    // 发出即清空 + 本地先上屏：pi 在模拟器上首次响应可能 >30s，等它确认会让用户
+    // 以为没发出去而重复点（每点一次 pi 就多收一条）。
+    _input.clear();
+    setState(() => _pending.add(text));
     final bool ok = await c.sendText(text);
-    if (ok) _input.clear();
+    if (!ok && mounted) {
+      setState(() {
+        _pending.remove(text);
+        _input.text = text;
+      });
+      return;
+    }
+    if (mounted) setState(() => _pending.remove(text));
   }
 
   Future<void> _editPassword() async {
@@ -332,7 +346,21 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     // 打开就是页面，不等引擎：未就绪/列表未回来也直接显示空会话视图，不转圈。
     // 引擎就绪后自动切到老会话。
     if (snap == null) {
-      return const _EmptySessionView();
+      if (_pending.isEmpty) return const _EmptySessionView();
+      snap = _withPending(_emptySnapshot(), _pending);
+    } else {
+      // pi 已推来同文本的 user 消息 → 本地占位使命完成
+      final Set<String> arrived = <String>{
+        for (final PfMessage m in snap.messages)
+          if (m.role == 'user') m.blocks.whereType<PfTextBlock>().map((PfTextBlock b) => b.text).join(' ').trim(),
+      };
+      final List<String> gone = _pending.where(arrived.contains).toList();
+      if (gone.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() => _pending.removeWhere(gone.contains));
+        });
+      }
+      snap = _withPending(snap, _pending.where((String t) => !arrived.contains(t)));
     }
     final List<Widget> children = <Widget>[];
     children.addAll(buildMessageChildren(context, snap, live: _online));
@@ -344,6 +372,54 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   /// 输入栏：桌面 composer 胶囊（bgPanel 底 + 1px border + 圆角 16 + 圆形主色发送键）。
+  PfSnapshot _emptySnapshot() => PfSnapshot(
+        key: c.activeKey,
+        cwd: '',
+        running: false,
+        streaming: false,
+        waiting: false,
+        bashRunning: false,
+        phase: 'idle',
+        status: '',
+        toolsPreset: '',
+        planEnabled: false,
+        messagesLoaded: true,
+        messageCount: 0,
+        messagesTruncated: false,
+        messages: const <PfMessage>[],
+      );
+
+  PfSnapshot _withPending(PfSnapshot s, Iterable<String> pending) {
+    final List<PfMessage> extra = <PfMessage>[
+      for (final String t in pending)
+        PfMessage(
+          role: 'user',
+          ts: DateTime.now().millisecondsSinceEpoch,
+          blocks: <PfBlock>[PfTextBlock(t)],
+        ),
+    ];
+    if (extra.isEmpty) return s;
+    return PfSnapshot(
+      key: s.key,
+      file: s.file,
+      cwd: s.cwd,
+      running: s.running,
+      streaming: s.streaming,
+      waiting: s.waiting,
+      bashRunning: s.bashRunning,
+      phase: s.phase,
+      status: s.status,
+      model: s.model,
+      title: s.title,
+      toolsPreset: s.toolsPreset,
+      planEnabled: s.planEnabled,
+      messagesLoaded: s.messagesLoaded,
+      messageCount: s.messageCount + extra.length,
+      messagesTruncated: s.messagesTruncated,
+      messages: <PfMessage>[...s.messages, ...extra],
+    );
+  }
+
   Widget _buildComposer(PfColors pf, PfSnapshot? snap) {
     final bool busy = snap?.busy == true;
     return SafeArea(

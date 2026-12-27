@@ -430,7 +430,10 @@ class Gateway {
     text = String(text || "").trim();
     if (!text) throw this.remoteError("bad_request", "text 为空");
     if (!this.live.current) await this.#new();
+    const t0 = Date.now();
+    log("prompt → pi (" + text.length + "ch) key=" + this.live.current.key);
     await this.rpc.request("prompt", { message: text });
+    log("prompt ← pi acked in " + (Date.now() - t0) + "ms");
     return { accepted: true, key: this.live.current.key };
   }
   async #steer(text) {
