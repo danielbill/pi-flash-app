@@ -9,7 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///   node relay-worker/fc/server.js（PORT=19876）
 ///   RELAY=ws://127.0.0.1:19876/ws node relay-worker/scripts/fake-pf-host.mjs
 /// 模拟器内 10.0.2.2 = 宿主机 loopback。
-/// 调试构建免配对：自动用 lib/remote_controller.dart 里的 kDev*（--dart-define=PF_DEV_* 可覆盖）直连。
+/// dev 构建免配对：需 --dart-define=PF_DEV_REMOTE=true（默认走本地引擎），凭据 kDev* 可用 PF_DEV_* 覆盖。
+/// 运行：flutter test integration_test/remote_flow_test.dart --flavor dev --dart-define=PF_DEV_REMOTE=true -d emulator-5554
 
 Future<void> pumpUntil(
   WidgetTester tester,

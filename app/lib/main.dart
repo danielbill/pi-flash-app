@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'pf_env.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_icon.dart';
@@ -67,8 +67,9 @@ class _PiFlashAppState extends State<PiFlashApp> {
             // 启动页：深炭灰底 + 居中 PF logo（与原生 launch_logo 同尺寸同位置）
             child = const PfSplashScreen();
           } else if (!controller.configured) {
-            // 调试期免配对：直接进对话页（初始化完自动连本地假 PF）。
-            child = kDebugMode
+            // 开发环境（dev flavor 或 debug 构建）免配对：直接进对话页
+            // （初始化完自动连本地假 PF / 本地引擎）。prod 走配对页。
+            child = pfIsDevEnv
                 ? ChatPage(controller: controller)
                 : ConnectPage(controller: controller);
           } else {

@@ -200,6 +200,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           children: <Widget>[
             _buildTopBar(pf, title),
             if (c.authMessage != null) _buildAuthBanner(theme),
+            if (c.isLocal && c.localBusy) _buildEngineProgress(theme),
             if (snap != null && snap.busy) _buildBusyBar(theme, snap),
             Expanded(child: _buildBody(theme, snap)),
             _buildComposer(pf, snap),
@@ -278,7 +279,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         if (s.key == key) return s.displayTitle;
       }
     }
-    return 'PiFlash 远程';
+    return c.isLocal ? 'PiFlash' : 'PiFlash 远程';
   }
 
   Widget _buildAuthBanner(ThemeData theme) {
@@ -297,6 +298,39 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             ),
           ),
           TextButton(onPressed: _editPassword, child: const Text('修改口令')),
+        ],
+      ),
+    );
+  }
+
+  /// 本地引擎安装/启动进度条（首启几十秒，只此一次）。
+  Widget _buildEngineProgress(ThemeData theme) {
+    final double? p = c.localProgress;
+    final String label = c.localError != null
+        ? '引擎启动失败：${c.localError}'
+        : (p == null || p <= 0
+            ? '正在准备本地引擎…'
+            : p < 0.5
+                ? '正在解压运行时… ${(p * 200).round()}%'
+                : '正在启动引擎…');
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+      child: Row(
+        children: <Widget>[
+          if (c.localError == null)
+            SizedBox(
+              width: 12,
+              height: 12,
+              child: p != null && p > 0
+                  ? CircularProgressIndicator(strokeWidth: 2, value: p)
+                  : const CircularProgressIndicator(strokeWidth: 2),
+            )
+          else
+            AppIcon('alert', size: 14, color: theme.colorScheme.error),
+          const SizedBox(width: 10),
+          Expanded(child: Text(label, style: theme.textTheme.bodySmall)),
         ],
       ),
     );

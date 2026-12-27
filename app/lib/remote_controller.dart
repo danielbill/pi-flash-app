@@ -1,8 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+
+import 'pf_env.dart';
 import 'package:pf_client/pf_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'local_engine.dart';
 
 /// 调试期免配对默认值：debug 构建且没有已保存配对时，自动用这组凭据连本地假 PF
 /// （宿主机起 relay 19876 + fake-pf-host）。可用 --dart-define=PF_DEV_RELAY=... 覆盖；
@@ -85,15 +89,22 @@ class PairingStore {
   }
 }
 
+/// 连接后端：远程 PF（经中继）或本地引擎（手机内 pi）。
+enum PfBackend { remote, local }
+
 /// 远程连接状态机（包着 [PfClient]，给 UI 用）。
 class RemoteController extends ChangeNotifier {
-  RemoteController({PairingStore? store}) : _store = store ?? PairingStore();
+  RemoteController({PairingStore? store, LocalEngine? localEngine})
+      : _store = store ?? PairingStore(),
+        _local = localEngine ?? LocalEngine();
 
   final PairingStore _store;
+  final LocalEngine _local;
   final StreamController<String> _toasts = StreamController<String>.broadcast();
 
   Pairing? pairing;
   PfClient? _client;
+  PfBackend _backend = PfBackend.remote;
   StreamSubscription<PfConnectionStatus>? _statusSub;
   StreamSubscription<PfSnapshot>? _snapSub;
   StreamSubscription<String>? _closedSub;
@@ -107,10 +118,19 @@ class RemoteController extends ChangeNotifier {
   String? authMessage;
   String? pairingNote;
 
+  /// 当前后端（远程 / 本地）。
+  PfBackend get backend => _backend;
+  bool get isLocal => _backend == PfBackend.local;
+
+  /// 本地引擎安装/启动进度（UI 展示「正在准备引擎…」）。
+  double? get localProgress => _local.progress;
+  bool get localBusy => _local.installing || _local.starting;
+  String? get localError => _local.error;
+
   /// 启动初始化是否完成（完成前显示启动页：黑屏 + PF logo）
   bool booted = false;
 
-  bool get configured => pairing != null && _client != null;
+  bool get configured => _client != null || isLocal;
   bool get isReady => status == PfConnectionStatus.ready;
   PfServerInfo? get server => _client?.server;
   Stream<String> get toasts => _toasts.stream;
@@ -126,12 +146,16 @@ class RemoteController extends ChangeNotifier {
         await connect(p, save: false);
         return;
       }
-      if (kDebugMode) {
+      if (pfIsDevEnv && pfDevUseRemote) {
         await connect(
           const Pairing(relay: kDevRelay, code: kDevCode, password: kDevPassword),
           save: false,
         );
+        return;
       }
+      // 没配对：走本地引擎（手机里跑 pi）。不 await：安装要几十秒，让主页显示进度。
+      _backend = PfBackend.local;
+      unawaited(connectLocal());
     } finally {
       final int remain = _minSplash.inMilliseconds - sw.elapsedMilliseconds;
       if (remain > 0) {
@@ -144,6 +168,7 @@ class RemoteController extends ChangeNotifier {
 
   /// 连接（先拆旧连接）。[save]=false 用于启动恢复，不重复写盘。
   Future<void> connect(Pairing p, {bool save = true}) async {
+    _backend = PfBackend.remote;
     await _teardownClient();
     pairing = p;
     pairingNote = null;
@@ -167,6 +192,53 @@ class RemoteController extends ChangeNotifier {
     status = PfConnectionStatus.disconnected;
     notifyListeners();
     client.connect();
+  }
+
+  /// 连本地引擎：装 runtime → 起 EngineService → 拿 bridge.json → 用 PfClient 连
+  /// ws://127.0.0.1（契约 v0 同一套，UI 无感）。
+  Future<void> connectLocal() async {
+    _backend = PfBackend.local;
+    await _teardownClient();
+    pairing = null;
+    pairingNote = null;
+    authMessage = null;
+    sessions = <PfSessionSummary>[];
+    snapshot = null;
+    activeKey = '';
+    status = PfConnectionStatus.disconnected;
+    notifyListeners();
+    final LocalBridgeInfo? bi = await _local.ensure();
+    if (bi == null) {
+      status = PfConnectionStatus.disconnected;
+      notifyListeners();
+      return;
+    }
+    final PfClient client = PfClient(
+      relay: bi.relay,
+      code: LocalBridgeInfo.code,
+      password: bi.token,
+      deviceName: 'This phone',
+      platform: defaultTargetPlatform.name,
+      connectTimeout: const Duration(seconds: 3),
+      handshakeTimeout: const Duration(seconds: 10),
+      minBackoff: const Duration(milliseconds: 500),
+    );
+    _client = client;
+    _statusSub = client.statusStream.listen(_onStatus);
+    _snapSub = client.snapshots.listen(_onSnapshotUpdate);
+    _closedSub = client.closedSessions.listen(_onSessionClosed);
+    _authSub = client.authFailures.listen(_onAuthFail);
+    notifyListeners();
+    client.connect();
+  }
+
+  /// 切后端：远程优先（有配对就用远程），否则本地。
+  Future<void> switchBackend(PfBackend b) async {
+    if (b == PfBackend.remote && pairing != null) {
+      await connect(pairing!, save: false);
+    } else {
+      await connectLocal();
+    }
   }
 
   String _normalizeRelay(String relay) {
@@ -258,7 +330,7 @@ class RemoteController extends ChangeNotifier {
   /// APP 回到前台：不等退避计时器，立刻重连（Android 后台会挂起网络）。
   void onAppResumed() {
     final PfClient? c = _client;
-    if (c == null || pairing == null) return;
+    if (c == null) return;
     c.reconnectNow();
   }
 

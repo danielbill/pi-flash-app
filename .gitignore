@@ -29,3 +29,11 @@ node_modules/
 # 本地机密
 .env
 secrets/
+
+# 本地引擎运行时（>100MB 构建产物，由 local-engine/tool/pack-runtime.py 生成）
+app/android/app/src/main/assets/runtime.bin
+app/android/app/src/main/assets/payload.sha256
+
+# 临时大文件（runtime 缓存、测试产物）
+tmp/
+__pycache__/

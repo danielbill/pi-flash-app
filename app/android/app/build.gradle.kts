@@ -15,19 +15,36 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.danielbill.pi_flash_app"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
+        // 本地引擎 runtime 要从 assets 解压后 exec：Android 10+ 禁 exec 私有目录二进制 → 钉 28（DSH Go 同做法）
+        targetSdk = 28
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
+
+    // 环境/架构分流（flutter build apk --flavor dev|prod）：
+    //   dev  = 测试：applicationId 加 .dev 后缀（可与正式版同装），x86_64 libflutter 跑模拟器，
+    //          runtime.bin 仍是 aarch64，靠系统 ARM 转译执行
+    //   prod = 发布：arm64 真机原生，正式 applicationId
+    flavorDimensions += "env"
+    productFlavors {
+        create("dev") {
+            dimension = "env"
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            ndk { abiFilters += listOf("x86_64") }
+        }
+        create("prod") {
+            dimension = "env"
+            ndk { abiFilters += listOf("arm64-v8a") }
+        }
+    }
+
+    // Flutter 引擎 .so 要落地可执行（不走 ReLinker 转译）→ legacy 打包（DSH Go 同做法）；
+    // runtime.bin 本身已是 gzip tar，APK 内必须 STORED（首启直接流式解 tar，省一层无意义解压 + 内存）
+    packagingOptions { jniLibs { useLegacyPackaging = true } }
+    // runtime.bin 本身已是 gzip tar，APK 内必须 STORED（首启直接流式解 tar，省一层无意义解压 + 内存）
+    androidResources { noCompress += listOf("bin") }
 
     buildTypes {
         release {
