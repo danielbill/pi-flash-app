@@ -25,6 +25,8 @@ docs/           契约与设计笔记
 - **契约单一事实源在 PF 侧**：本仓只消费契约（docs/契约.md 记录当前版本），不反推 PF 内部结构；契约变更先改 PF 侧
 - 不拷贝 dsh-Go 代码（AGPL 传染）；架构/交互可借鉴，实现独立重写
 - 密钥/token 不入仓、不落日志
+- **图标统一用桌面 PF 同款 SVG**：`app/assets/icons/` 直接拷自 PF 的 `crates/app/assets/icons`（139 个），
+  用 `AppIcon('name')`（`lib/app_icon.dart`）渲染，不再用 Material `Icons.*`；缺图标先从 PF 同步拷过来
 - 快进 origin/main，只暂存明确路径，禁 `git add .`
 
 ## 验证

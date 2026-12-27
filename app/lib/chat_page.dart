@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:pf_client/pf_client.dart';
 
+import 'app_icon.dart';
 import 'connect_page.dart';
 import 'markdown_view.dart';
 import 'remote_controller.dart';
@@ -238,7 +239,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       child: Row(
         children: <Widget>[
           _CircleIconButton(
-            icon: Icons.menu_rounded,
+            icon: 'menu',
             tooltip: 'Open navigation menu',
             onTap: () => _scaffoldKey.currentState?.openDrawer(),
           ),
@@ -266,7 +267,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           ),
           const SizedBox(width: 10),
           _CircleIconButton(
-            icon: Icons.refresh_rounded,
+            icon: 'refresh',
             tooltip: '刷新会话',
             onTap: _online ? () => c.refreshSessions() : null,
           ),
@@ -290,9 +291,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 shape: BoxShape.circle,
                 boxShadow: shadow,
               ),
-              child: Icon(
-                Icons.more_horiz_rounded,
-                size: 20,
+              child: AppIcon(
+                'ellipsis',
+                size: 19,
                 color: theme.colorScheme.onSurface,
               ),
             ),
@@ -322,7 +323,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         children: <Widget>[
-          Icon(Icons.error_outline, size: 18, color: theme.colorScheme.onErrorContainer),
+          AppIcon('circle-x', size: 18, color: theme.colorScheme.onErrorContainer),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -375,8 +376,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(
-                Icons.forum_outlined,
+              AppIcon(
+                'messages-square',
                 size: 48,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -385,7 +386,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               const SizedBox(height: 12),
               FilledButton.tonalIcon(
                 onPressed: () => c.newSession(),
-                icon: const Icon(Icons.add_comment_outlined),
+                icon: const AppIcon('icon-new-chat', size: 18),
                 label: const Text('新建会话'),
               ),
             ],
@@ -481,7 +482,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               Padding(
                 padding: const EdgeInsets.only(bottom: 2, right: 2),
                 child: _CircleIconButton(
-                  icon: Icons.stop_rounded,
+                  icon: 'stop',
                   tooltip: '中止',
                   onTap: enabled ? () => c.abort() : null,
                 ),
@@ -501,11 +502,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                     child: SizedBox(
                       width: 42,
                       height: 42,
-                      child: Icon(
-                        busy
-                            ? Icons.double_arrow_rounded
-                            : Icons.arrow_upward_rounded,
-                        size: 22,
+                      child: AppIcon(
+                        busy ? 'send' : 'arrow-up',
+                        size: 20,
                         color: theme.colorScheme.onPrimary,
                       ),
                     ),
@@ -529,7 +528,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
               child: Row(
                 children: <Widget>[
-                  const Icon(Icons.phone_android, size: 20),
+                  const AppIcon('smartphone', size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -542,7 +541,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   IconButton(
                     tooltip: '刷新',
                     onPressed: _online ? () => c.refreshSessions() : null,
-                    icon: const Icon(Icons.refresh, size: 20),
+                    icon: const AppIcon('refresh', size: 20),
                   ),
                 ],
               ),
@@ -558,7 +557,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                           c.newSession();
                         }
                       : null,
-                  icon: const Icon(Icons.add),
+                  icon: const AppIcon('plus', size: 18),
                   label: const Text('新建会话'),
                 ),
               ),
@@ -592,8 +591,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                   height: 16,
                                   child: CircularProgressIndicator(strokeWidth: 2),
                                 )
-                              : Icon(
-                                  s.loaded ? Icons.chat_bubble_outline : Icons.description_outlined,
+                              : AppIcon(
+                                  s.loaded ? 'message-square' : 'file-text',
                                   size: 18,
                                 ),
                           title: Row(
@@ -618,7 +617,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                               if (s.pinned)
                                 const Padding(
                                   padding: EdgeInsets.only(left: 4),
-                                  child: Icon(Icons.push_pin_outlined, size: 14),
+                                  child: AppIcon('pin', size: 14),
                                 ),
                             ],
                           ),
@@ -667,7 +666,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 class _CircleIconButton extends StatelessWidget {
   const _CircleIconButton({required this.icon, this.onTap, this.tooltip});
 
-  final IconData icon;
+  final String icon;
   final VoidCallback? onTap;
   final String? tooltip;
 
@@ -684,9 +683,9 @@ class _CircleIconButton extends StatelessWidget {
         child: SizedBox(
           width: 42,
           height: 42,
-          child: Icon(
+          child: AppIcon(
             icon,
-            size: 20,
+            size: 18,
             color: onTap == null
                 ? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4)
                 : theme.colorScheme.onSurface,
@@ -832,8 +831,8 @@ class _MessageView extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(
-                Icons.image_outlined,
+              AppIcon(
+                'image',
                 size: 16,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -885,8 +884,8 @@ class _ThinkingTileState extends State<_ThinkingTile> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  Icon(
-                    Icons.psychology_outlined,
+                  AppIcon(
+                    'lightbulb',
                     size: 16,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -898,8 +897,8 @@ class _ThinkingTileState extends State<_ThinkingTile> {
                     ),
                   ),
                   const SizedBox(width: 2),
-                  Icon(
-                    _open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                  AppIcon(
+                    _open ? 'chevron-up' : 'chevron-down',
                     size: 18,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -1055,8 +1054,8 @@ class _ToolCallCard extends StatelessWidget {
                     color: accent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(
-                    isBash ? Icons.terminal_rounded : Icons.handyman_outlined,
+                  child: AppIcon(
+                    isBash ? 'icon-terminal-solid' : 'wrench',
                     size: 15,
                     color: accent,
                   ),
@@ -1077,8 +1076,8 @@ class _ToolCallCard extends StatelessWidget {
                     child: CircularProgressIndicator(strokeWidth: 2, color: accent),
                   )
                 else
-                  Icon(
-                    failed ? Icons.error_outline : Icons.check_circle_outline,
+                  AppIcon(
+                    failed ? 'circle-x' : 'circle-check',
                     size: 17,
                     color: accent,
                   ),
@@ -1147,7 +1146,7 @@ class _BashCard extends StatelessWidget {
                     color: accent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(Icons.terminal_rounded, size: 15, color: accent),
+                  child: AppIcon('icon-terminal-solid', size: 15, color: accent),
                 ),
                 const SizedBox(width: 8),
                 Expanded(

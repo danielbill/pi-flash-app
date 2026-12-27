@@ -5,6 +5,8 @@ import 'package:flutter_highlight/themes/github.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
+import 'app_icon.dart';
+
 /// 把 markdown 文本渲染成桌面 PF 同款的块级视图。
 ///
 /// 桌面侧消息正文走 gpui-component TextView 的 markdown 渲染，手机端用
@@ -225,8 +227,9 @@ class MarkdownView extends StatelessWidget {
                   iconSize: 16,
                   padding: const EdgeInsets.all(6),
                   constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                  icon: Icon(
-                    Icons.copy_rounded,
+                  icon: AppIcon(
+                    'copy',
+                    size: 16,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                   onPressed: () {

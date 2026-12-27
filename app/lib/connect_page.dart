@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pf_client/pf_client.dart';
 
+import 'app_icon.dart';
 import 'remote_controller.dart';
 
 /// 配对/连接页：填中继地址 + 会话码 + 口令（来自电脑 PF 的 remote.json）。
@@ -95,7 +96,7 @@ class _ConnectPageState extends State<ConnectPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Icon(Icons.phone_android, size: 56, color: theme.colorScheme.primary),
+                  AppIcon('smartphone', size: 56, color: theme.colorScheme.primary),
                   const SizedBox(height: 12),
                   Text(
                     'PiFlash',
@@ -121,7 +122,7 @@ class _ConnectPageState extends State<ConnectPage> {
                       labelText: '中继地址',
                       hintText: 'wss://piflash.dpdns.org/ws',
                       border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.cloud_outlined),
+                      prefixIcon: AppIcon('globe'),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -134,7 +135,7 @@ class _ConnectPageState extends State<ConnectPage> {
                       labelText: '会话码 code',
                       hintText: 'remote.json 里的 code',
                       border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.key_outlined),
+                      prefixIcon: AppIcon('clipboard'),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -147,11 +148,9 @@ class _ConnectPageState extends State<ConnectPage> {
                       labelText: '口令 password',
                       hintText: 'remote.json 里的 password',
                       border: const OutlineInputBorder(),
-                      prefixIcon: const Icon(Icons.lock_outline),
+                      prefixIcon: const AppIcon('lock'),
                       suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                        ),
+                        icon: AppIcon(_obscure ? 'eye' : 'eye-off'),
                         onPressed: () {
                           setState(() {
                             _obscure = !_obscure;
@@ -166,7 +165,7 @@ class _ConnectPageState extends State<ConnectPage> {
                     decoration: const InputDecoration(
                       labelText: '设备名（可选）',
                       border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.smartphone_outlined),
+                      prefixIcon: AppIcon('smartphone'),
                     ),
                   ),
                   if (shownError != null) ...<Widget>[
@@ -192,7 +191,7 @@ class _ConnectPageState extends State<ConnectPage> {
                             height: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.link),
+                        : const AppIcon('plug', size: 18),
                     label: Text(_submitting ? '连接中…' : '连接'),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
