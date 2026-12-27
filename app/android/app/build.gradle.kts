@@ -16,7 +16,9 @@ android {
 
     defaultConfig {
         minSdk = flutter.minSdkVersion
-        // 本地引擎 runtime 要从 assets 解压后 exec：Android 10+ 禁 exec 私有目录二进制 → 钉 28（DSH Go 同做法）
+        // 必须钉 28：targetSdk>=29 的 APP 跑在 untrusted_app 域，SELinux 禁 exec app 数据目录下的文件
+        // （avc: denied execute_no_trans tcontext=app_data_file），files/runtime/usr/bin/node 起不来（DSH Go 同做法）。
+        // 代价：Android 13+ 的通知权限弹窗由系统在 startForeground 时自动弹，无法用代码关掉。
         targetSdk = 28
         versionCode = flutter.versionCode
         versionName = flutter.versionName

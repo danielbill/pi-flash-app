@@ -424,8 +424,13 @@ class RemoteController extends ChangeNotifier {
       // draft → 文件 的池键迁移：同步更新
       slot.activeKey = s.key;
     }
+    final PfSnapshot? prev = slot.snapshot;
     slot.snapshot = s;
     if (slot.activeKey.isEmpty) slot.activeKey = s.key;
+    // 列表跟着消息走：消息数变了（新会话落盘/一轮回复结束）就刷一次，否则侧栏不更新
+    final bool countChanged = prev == null || prev.messageCount != s.messageCount;
+    final bool turnedIdle = prev != null && prev.running && !s.running;
+    if (countChanged || turnedIdle) unawaited(_refreshSessionsOf(slot, autoOpen: false));
     notifyListeners();
   }
 
