@@ -11,6 +11,26 @@ void main() {
   runApp(const PiFlashApp());
 }
 
+/// 启动页：黑屏 + 居中 PF logo（logo 唯一来源 = 桌面端 pi-flash-512.png）。
+class PfSplashScreen extends StatelessWidget {
+  const PfSplashScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: Color(0xFF000000),
+      child: Center(
+        child: Image(
+          image: AssetImage('assets/brand/pi-flash-512.png'),
+          width: 128,
+          height: 128,
+          filterQuality: FilterQuality.medium,
+        ),
+      ),
+    );
+  }
+}
+
 class PiFlashApp extends StatefulWidget {
   const PiFlashApp({super.key});
 
@@ -44,12 +64,22 @@ class _PiFlashAppState extends State<PiFlashApp> {
       home: AnimatedBuilder(
         animation: controller,
         builder: (BuildContext context, _) {
-          if (!controller.configured) {
+          final Widget child;
+          if (!controller.booted) {
+            // 启动页：黑屏 + 居中 PF logo（与原生 launch_logo 同尺寸同位置）
+            child = const PfSplashScreen();
+          } else if (!controller.configured) {
             // 调试期免配对：直接进对话页（初始化完自动连本地假 PF）。
-            if (kDebugMode) return ChatPage(controller: controller);
-            return ConnectPage(controller: controller);
+            child = kDebugMode
+                ? ChatPage(controller: controller)
+                : ConnectPage(controller: controller);
+          } else {
+            child = ChatPage(controller: controller);
           }
-          return ChatPage(controller: controller);
+          return AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: child,
+          );
         },
       ),
     );

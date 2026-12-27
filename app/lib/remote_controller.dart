@@ -107,22 +107,30 @@ class RemoteController extends ChangeNotifier {
   String? authMessage;
   String? pairingNote;
 
+  /// 启动初始化是否完成（完成前显示启动页：黑屏 + PF logo）
+  bool booted = false;
+
   bool get configured => pairing != null && _client != null;
   bool get isReady => status == PfConnectionStatus.ready;
   PfServerInfo? get server => _client?.server;
   Stream<String> get toasts => _toasts.stream;
 
   Future<void> init() async {
-    final Pairing? p = await _store.load();
-    if (p != null) {
-      await connect(p, save: false);
-      return;
-    }
-    if (kDebugMode) {
-      await connect(
-        const Pairing(relay: kDevRelay, code: kDevCode, password: kDevPassword),
-        save: false,
-      );
+    try {
+      final Pairing? p = await _store.load();
+      if (p != null) {
+        await connect(p, save: false);
+        return;
+      }
+      if (kDebugMode) {
+        await connect(
+          const Pairing(relay: kDevRelay, code: kDevCode, password: kDevPassword),
+          save: false,
+        );
+      }
+    } finally {
+      booted = true;
+      notifyListeners();
     }
   }
 
