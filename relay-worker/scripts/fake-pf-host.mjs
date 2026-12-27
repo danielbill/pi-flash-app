@@ -137,6 +137,10 @@ let seq = 0;
 
 ws.on('open', () => {
   console.log('fake host connected', relay);
+  // 与真 PF 一致：每 20s 发一次 ping，APP 回 pong；不发的话 APP 65s 心跳超时会断线重连
+  setInterval(() => {
+    if (ws.readyState === 1) sendBin(ws, { t: 'ping', ts: Date.now() });
+  }, 20000);
 });
 
 ws.on('message', (data, isBinary) => {

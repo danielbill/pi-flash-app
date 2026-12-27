@@ -42,8 +42,9 @@ void main() {
     expect(find.text('标题'), findsOneWidget);
     expect(find.textContaining('加粗'), findsOneWidget);
     expect(find.text('项目一'), findsOneWidget);
-    expect(find.textContaining('void main() {}'), findsOneWidget);
+    // 代码块走 HighlightView（语法高亮拆成多个 span，不断言原文），看语言标签和复制按钮
     expect(find.text('dart'), findsOneWidget);
+    expect(find.byTooltip('复制'), findsOneWidget);
     expect(find.textContaining('引用内容'), findsOneWidget);
     expect(find.text('列A'), findsOneWidget);
   });

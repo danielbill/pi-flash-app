@@ -42,7 +42,7 @@ void main() {
     // 发送消息 → 假主机推 session.update → 消息上屏
     final Finder input = find.widgetWithText(TextField, '发消息给 Pi-Flash…');
     await tester.enterText(input, '集成测试消息');
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byTooltip('发送'));
     await pumpUntil(tester, find.text('收到：集成测试消息'), reason: '发送后的回复');
     // 假主机进程跨跑保留历史消息，重复跑会累积多条，不去断言唯一
     expect(find.text('收到：集成测试消息'), findsWidgets);

@@ -19,6 +19,7 @@ class ChatPage extends StatefulWidget {
 }
 
 class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
   StreamSubscription<String>? _toastSub;
@@ -187,16 +188,92 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final ThemeData theme = Theme.of(context);
     final PfSnapshot? snap = c.snapshot;
     final String title = _title(snap);
+    final bool dark = theme.brightness == Brightness.dark;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: <Widget>[
-          IconButton(
-            tooltip: '刷新会话',
-            onPressed: _online ? () => c.refreshSessions() : null,
-            icon: const Icon(Icons.refresh),
+      key: _scaffoldKey,
+      backgroundColor: Colors.transparent,
+      drawer: _buildDrawer(context),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: dark
+                ? <Color>[
+                    Color.alphaBlend(
+                      theme.colorScheme.primary.withValues(alpha: 0.10),
+                      theme.colorScheme.surface,
+                    ),
+                    theme.colorScheme.surface,
+                  ]
+                : const <Color>[Color(0xFFF2F7FF), Color(0xFFEDF2FB)],
           ),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: <Widget>[
+              _buildTopBar(theme, title),
+              if (c.authMessage != null) _buildAuthBanner(theme),
+              if (snap != null && snap.busy) _buildBusyBar(theme, snap),
+              Expanded(child: _buildBody(theme, snap)),
+              _buildComposer(theme, snap),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar(ThemeData theme, String title) {
+    final List<BoxShadow> shadow = <BoxShadow>[
+      BoxShadow(
+        color: Colors.black.withValues(alpha: 0.05),
+        blurRadius: 10,
+        offset: const Offset(0, 2),
+      ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: Row(
+        children: <Widget>[
+          _CircleIconButton(
+            icon: Icons.menu_rounded,
+            tooltip: 'Open navigation menu',
+            onTap: () => _scaffoldKey.currentState?.openDrawer(),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: shadow,
+                ),
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          _CircleIconButton(
+            icon: Icons.refresh_rounded,
+            tooltip: '刷新会话',
+            onTap: _online ? () => c.refreshSessions() : null,
+          ),
+          const SizedBox(width: 8),
           PopupMenuButton<String>(
+            tooltip: '更多',
+            padding: EdgeInsets.zero,
             onSelected: (String v) {
               if (v == 'pairing') _openPairingSettings();
               if (v == 'forget') _confirmForget();
@@ -205,16 +282,21 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               PopupMenuItem<String>(value: 'pairing', child: Text('配对设置')),
               PopupMenuItem<String>(value: 'forget', child: Text('清除配对')),
             ],
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface.withValues(alpha: 0.92),
+                shape: BoxShape.circle,
+                boxShadow: shadow,
+              ),
+              child: Icon(
+                Icons.more_horiz_rounded,
+                size: 20,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
           ),
-        ],
-      ),
-      drawer: _buildDrawer(context),
-      body: Column(
-        children: <Widget>[
-          if (c.authMessage != null) _buildAuthBanner(theme),
-          if (snap != null && snap.busy) _buildBusyBar(theme, snap),
-          Expanded(child: _buildBody(theme, snap)),
-          _buildComposer(theme, snap),
         ],
       ),
     );
@@ -345,7 +427,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     }
     return ListView(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       children: children,
     );
   }
@@ -356,11 +438,21 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     return SafeArea(
       top: false,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+        margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+        padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
         decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
+          color: theme.colorScheme.surface.withValues(alpha: 0.96),
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
           ),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 14,
+              offset: const Offset(0, 3),
+            ),
+          ],
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -372,24 +464,54 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 maxLines: 5,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _send(),
+                style: theme.textTheme.bodyMedium?.copyWith(fontSize: 15),
                 decoration: InputDecoration(
                   hintText: busy ? '插话（steer）…' : '发消息给 Pi-Flash…',
-                  border: const OutlineInputBorder(),
+                  border: InputBorder.none,
                   isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                    color:
+                        theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 13),
                 ),
               ),
             ),
             if (busy)
-              IconButton(
-                tooltip: '中止',
-                onPressed: enabled ? () => c.abort() : null,
-                icon: const Icon(Icons.stop_circle_outlined),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2, right: 2),
+                child: _CircleIconButton(
+                  icon: Icons.stop_rounded,
+                  tooltip: '中止',
+                  onTap: enabled ? () => c.abort() : null,
+                ),
               ),
-            IconButton(
-              tooltip: busy ? '插话' : '发送',
-              onPressed: enabled ? _send : null,
-              icon: Icon(busy ? Icons.forward_to_inbox_outlined : Icons.send),
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 2),
+              child: Tooltip(
+                message: busy ? '插话' : '发送',
+                child: Material(
+                  color: enabled
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.primary.withValues(alpha: 0.3),
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: enabled ? _send : null,
+                    child: SizedBox(
+                      width: 42,
+                      height: 42,
+                      child: Icon(
+                        busy
+                            ? Icons.double_arrow_rounded
+                            : Icons.arrow_upward_rounded,
+                        size: 22,
+                        color: theme.colorScheme.onPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -542,6 +664,52 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 }
 
+class _CircleIconButton extends StatelessWidget {
+  const _CircleIconButton({required this.icon, this.onTap, this.tooltip});
+
+  final IconData icon;
+  final VoidCallback? onTap;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Widget button = Material(
+      color: theme.colorScheme.surface.withValues(alpha: 0.92),
+      shape: const CircleBorder(),
+      elevation: 0,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 42,
+          height: 42,
+          child: Icon(
+            icon,
+            size: 20,
+            color: onTap == null
+                ? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4)
+                : theme.colorScheme.onSurface,
+          ),
+        ),
+      ),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: tooltip == null ? button : Tooltip(message: tooltip!, child: button),
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 消息渲染
 // ---------------------------------------------------------------------------
@@ -557,7 +725,7 @@ class _MessageView extends StatelessWidget {
     final PfBashInfo? bash = message.bash;
     if (bash != null || message.role == 'bash') {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 5),
         child: _BashCard(bash: bash),
       );
     }
@@ -571,10 +739,10 @@ class _MessageView extends StatelessWidget {
       blocks.add(
         Container(
           margin: const EdgeInsets.only(top: 6),
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: theme.colorScheme.errorContainer,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
             message.errorMessage!,
@@ -601,20 +769,20 @@ class _MessageView extends StatelessWidget {
     }
     if (isUser) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
+        padding: const EdgeInsets.symmetric(vertical: 6),
         child: Align(
           alignment: Alignment.centerRight,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 320),
+            constraints: const BoxConstraints(maxWidth: 300),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
+                color: theme.colorScheme.primary.withValues(alpha: 0.12),
                 borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(14),
-                  topRight: Radius.circular(14),
-                  bottomLeft: Radius.circular(14),
-                  bottomRight: Radius.circular(4),
+                  topLeft: Radius.circular(18),
+                  topRight: Radius.circular(18),
+                  bottomLeft: Radius.circular(18),
+                  bottomRight: Radius.circular(6),
                 ),
               ),
               child: Column(
@@ -627,7 +795,7 @@ class _MessageView extends StatelessWidget {
       );
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: blocks,
@@ -645,19 +813,16 @@ class _MessageView extends StatelessWidget {
       case PfTextBlock(:final String text):
         if (text.trim().isEmpty) return null;
         if (isUser) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: SelectableText(
-              text,
-              style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
+          return SelectableText(
+            text,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontSize: 15,
+              height: 1.5,
             ),
           );
         }
         // 桌面侧消息正文走 TextView markdown；手机端同语义渲染
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: MarkdownView(text: text),
-        );
+        return MarkdownView(text: text);
       case PfThinkingBlock(:final String text):
         if (text.trim().isEmpty) return null;
         return _ThinkingTile(text: text);
@@ -667,7 +832,11 @@ class _MessageView extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(Icons.image_outlined, size: 16, color: theme.colorScheme.onSurfaceVariant),
+              Icon(
+                Icons.image_outlined,
+                size: 16,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
               const SizedBox(width: 6),
               Text(
                 '图片（v0 暂不显示）',
@@ -684,54 +853,80 @@ class _MessageView extends StatelessWidget {
   }
 }
 
-class _ThinkingTile extends StatelessWidget {
+class _ThinkingTile extends StatefulWidget {
   const _ThinkingTile({required this.text});
 
   final String text;
 
   @override
+  State<_ThinkingTile> createState() => _ThinkingTileState();
+}
+
+class _ThinkingTileState extends State<_ThinkingTile> {
+  bool _open = false;
+
+  @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Theme(
-        data: theme.copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-          childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-          dense: true,
-          visualDensity: VisualDensity.compact,
-          leading: Icon(
-            Icons.psychology_outlined,
-            size: 18,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          title: Text(
-            '思考过程',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => setState(() => _open = !_open),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(
+                    Icons.psychology_outlined,
+                    size: 16,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '思考过程',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    _open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
             ),
           ),
-          children: <Widget>[
+          if (_open)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(10),
+              margin: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: theme.colorScheme.surfaceContainerHighest
-                    .withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(8),
+                    .withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Text(
-                text,
+                widget.text,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                   fontStyle: FontStyle.italic,
-                  height: 1.45,
+                  height: 1.5,
                 ),
               ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -781,14 +976,16 @@ class _MonoBlockState extends State<_MonoBlock> {
           fontFamily: 'monospace',
           fontFamilyFallback: const <String>['Courier New'],
           fontSize: 12.5,
-          height: 1.4,
-          color: widget.failed ? theme.colorScheme.error : null,
+          height: 1.5,
+          color: widget.failed
+              ? theme.colorScheme.error
+              : theme.colorScheme.onSurface.withValues(alpha: 0.85),
         );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Text(
@@ -802,7 +999,7 @@ class _MonoBlockState extends State<_MonoBlock> {
           InkWell(
             onTap: () => setState(() => _expanded = !_expanded),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Text(
                 _expanded ? '收起' : '展开全部（${lines.length} 行）',
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -826,50 +1023,41 @@ class _ToolCallCard extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final bool pending = !block.resultArrived;
     final bool failed = block.isError;
-    final Color accent;
-    final Color tint;
-    if (failed) {
-      accent = theme.colorScheme.error;
-      tint = theme.colorScheme.errorContainer;
-    } else if (pending) {
-      accent = theme.colorScheme.primary;
-      tint = theme.colorScheme.primaryContainer;
-    } else {
-      accent = Colors.green.shade600;
-      tint = theme.colorScheme.surfaceContainerHighest;
-    }
+    final Color accent = failed
+        ? theme.colorScheme.error
+        : (pending ? theme.colorScheme.primary : Colors.green.shade600);
     final String name = block.name.trim().isEmpty ? '工具调用' : block.name.trim();
     final String args = _prettyArgs(block.args);
     final bool isBash =
         name.toLowerCase() == 'bash' || name.toLowerCase() == 'terminal';
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 4),
+      margin: const EdgeInsets.symmetric(vertical: 6),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(12),
+        color: theme.colorScheme.surface.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
             child: Row(
               children: <Widget>[
                 Container(
-                  width: 22,
-                  height: 22,
+                  width: 26,
+                  height: 26,
                   decoration: BoxDecoration(
-                    color: tint.withValues(alpha: pending ? 0.9 : 0.6),
-                    borderRadius: BorderRadius.circular(6),
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
                     isBash ? Icons.terminal_rounded : Icons.handyman_outlined,
-                    size: 14,
+                    size: 15,
                     color: accent,
                   ),
                 ),
@@ -898,22 +1086,18 @@ class _ToolCallCard extends StatelessWidget {
             ),
           ),
           if (args.trim().isNotEmpty)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: _MonoBlock(text: args, maxLines: 10),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
+              child: _MonoBlock(text: args, maxLines: 8),
             ),
           if (block.resultArrived && block.result.trim().isNotEmpty)
             Container(
               width: double.infinity,
-              margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
               decoration: BoxDecoration(
-                color: theme.colorScheme.surface.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(8),
+                color: theme.colorScheme.surfaceContainerHighest
+                    .withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: _MonoBlock(text: block.result.trimRight(), failed: failed),
             ),
@@ -939,79 +1123,67 @@ class _BashCard extends StatelessWidget {
         failed ? theme.colorScheme.error : theme.colorScheme.primary;
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 4),
+      margin: const EdgeInsets.symmetric(vertical: 6),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(12),
+        color: theme.colorScheme.surface.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: <Widget>[
                 Container(
-                  width: 22,
-                  height: 22,
+                  width: 26,
+                  height: 26,
                   decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(Icons.terminal_rounded, size: 14, color: accent),
+                  child: Icon(Icons.terminal_rounded, size: 15, color: accent),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      b.command,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        fontFamilyFallback: const <String>['Courier New'],
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  child: Text(
+                    b.command,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFamily: 'monospace',
+                      fontFamilyFallback: const <String>['Courier New'],
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 if (b.running)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 3),
-                    child: SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 else if (b.excluded)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      '!!',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                  Text(
+                    '!!',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   )
                 else if (b.exitCode != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      '退出 ${b.exitCode}',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: failed
-                            ? theme.colorScheme.error
-                            : theme.colorScheme.onSurfaceVariant,
-                      ),
+                  Text(
+                    '退出 ${b.exitCode}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: failed
+                          ? theme.colorScheme.error
+                          : theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
               ],
@@ -1020,10 +1192,11 @@ class _BashCard extends StatelessWidget {
           if (b.output.trim().isNotEmpty)
             Container(
               width: double.infinity,
-              margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
               decoration: BoxDecoration(
-                color: theme.colorScheme.surface.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(8),
+                color: theme.colorScheme.surfaceContainerHighest
+                    .withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: _MonoBlock(text: b.output.trimRight(), failed: failed),
             ),

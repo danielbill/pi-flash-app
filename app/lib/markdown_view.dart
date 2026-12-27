@@ -1,4 +1,7 @@
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter_highlight/flutter_highlight.dart';
+import 'package:flutter_highlight/themes/atom-one-dark.dart';
+import 'package:flutter_highlight/themes/github.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
@@ -21,7 +24,7 @@ class MarkdownView extends StatelessWidget {
     final TextStyle base = (baseSize != null
             ? theme.textTheme.bodyMedium!.copyWith(fontSize: baseSize)
             : theme.textTheme.bodyMedium!)
-        .copyWith(height: 1.5);
+        .copyWith(height: 1.6, fontSize: baseSize ?? 15.2);
     final List<md.Node> nodes = md.Document(
       extensionSet: md.ExtensionSet.gitHubFlavored,
       encodeHtml: false,
@@ -154,7 +157,7 @@ class MarkdownView extends StatelessWidget {
   Widget _para(ThemeData theme, List<md.Node> nodes, TextStyle base) {
     // 行内任务列表：☐/☑ 直接由 input 节点吐出
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Text.rich(TextSpan(children: _inlineChildren(theme, nodes, base))),
     );
   }
@@ -176,63 +179,82 @@ class MarkdownView extends StatelessWidget {
     final String lang =
         cls.startsWith('language-') ? cls.substring('language-'.length) : '';
     final String code = (codeEl?.textContent ?? pre.textContent).trimRight();
+    final bool isDark = theme.brightness == Brightness.dark;
     final TextStyle mono = (base).copyWith(
       fontFamily: 'monospace',
       fontFamilyFallback: const <String>['Courier New'],
       fontSize: (base.fontSize ?? 14) - 1.0,
-      height: 1.4,
+      height: 1.5,
     );
+    final Map<String, TextStyle> hlTheme =
+        Map<String, TextStyle>.of(isDark ? atomOneDarkTheme : githubTheme);
+    // 块底色用外层容器，不让 highlight 刷自己的白底
+    hlTheme['root'] = (hlTheme['root'] ?? const TextStyle())
+        .copyWith(backgroundColor: Colors.transparent);
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 6),
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(10),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  lang.isEmpty ? 'code' : lang,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    letterSpacing: 0.4,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 4, 0),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    lang.isEmpty ? 'code' : lang,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      letterSpacing: 0.4,
+                    ),
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: '复制',
-                visualDensity: VisualDensity.compact,
-                iconSize: 16,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                icon: const Icon(Icons.copy_rounded),
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: code));
-                  ScaffoldMessenger.maybeOf(context)
-                    ?..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      const SnackBar(
-                        content: Text('已复制代码'),
-                        duration: Duration(milliseconds: 900),
-                      ),
-                    );
-                },
-              ),
-            ],
+                IconButton(
+                  tooltip: '复制',
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 16,
+                  padding: const EdgeInsets.all(6),
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  icon: Icon(
+                    Icons.copy_rounded,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: code));
+                    ScaffoldMessenger.maybeOf(context)
+                      ?..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        const SnackBar(
+                          content: Text('已复制代码'),
+                          duration: Duration(milliseconds: 900),
+                        ),
+                      );
+                  },
+                ),
+              ],
+            ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            padding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: Text(code, style: mono, softWrap: false),
+              child: HighlightView(
+                code,
+                language: lang.isEmpty ? null : lang,
+                theme: hlTheme,
+                padding: EdgeInsets.zero,
+                textStyle: mono,
+              ),
             ),
           ),
         ],
