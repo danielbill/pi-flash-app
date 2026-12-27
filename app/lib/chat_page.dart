@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pf_client/pf_client.dart';
 
 import 'connect_page.dart';
+import 'markdown_view.dart';
 import 'remote_controller.dart';
 
 /// 远程对话主页：会话抽屉 + 消息流 + 输入栏。
@@ -642,12 +644,19 @@ class _MessageView extends StatelessWidget {
     switch (block) {
       case PfTextBlock(:final String text):
         if (text.trim().isEmpty) return null;
+        if (isUser) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: SelectableText(
+              text,
+              style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
+            ),
+          );
+        }
+        // 桌面侧消息正文走 TextView markdown；手机端同语义渲染
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
-          child: SelectableText(
-            text,
-            style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
-          ),
+          child: MarkdownView(text: text),
         );
       case PfThinkingBlock(:final String text):
         if (text.trim().isEmpty) return null;
@@ -683,32 +692,126 @@ class _ThinkingTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    return Theme(
-      data: theme.copyWith(dividerColor: Colors.transparent),
-      child: ExpansionTile(
-        tilePadding: EdgeInsets.zero,
-        childrenPadding: const EdgeInsets.only(bottom: 8),
-        dense: true,
-        title: Text(
-          '思考过程',
-          style: theme.textTheme.labelSmall?.copyWith(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Theme(
+        data: theme.copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+          childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          leading: Icon(
+            Icons.psychology_outlined,
+            size: 18,
             color: theme.colorScheme.onSurfaceVariant,
           ),
+          title: Text(
+            '思考过程',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          children: <Widget>[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest
+                    .withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                text,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontStyle: FontStyle.italic,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          ],
         ),
-        children: <Widget>[
-          Align(
-            alignment: Alignment.centerLeft,
+      ),
+    );
+  }
+}
+
+String _prettyArgs(String raw) {
+  final String t = raw.trim();
+  if (t.isEmpty) return '';
+  try {
+    final Object? v = jsonDecode(t);
+    if (v is Map || v is List) {
+      return const JsonEncoder.withIndent('  ').convert(v);
+    }
+  } catch (_) {}
+  return raw;
+}
+
+/// 等宽文本块（工具结果 / 命令输出）：超过 [maxLines] 折叠，可展开。
+class _MonoBlock extends StatefulWidget {
+  const _MonoBlock({
+    required this.text,
+    this.maxLines = 12,
+    this.failed = false,
+  });
+
+  final String text;
+  final int maxLines;
+  final bool failed;
+
+  @override
+  State<_MonoBlock> createState() => _MonoBlockState();
+}
+
+class _MonoBlockState extends State<_MonoBlock> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final List<String> lines = widget.text.split('\n');
+    final bool long = lines.length > widget.maxLines;
+    final String shown = (!long || _expanded)
+        ? widget.text
+        : lines.take(widget.maxLines).join('\n');
+    final TextStyle style = (theme.textTheme.bodySmall ?? const TextStyle())
+        .copyWith(
+          fontFamily: 'monospace',
+          fontFamilyFallback: const <String>['Courier New'],
+          fontSize: 12.5,
+          height: 1.4,
+          color: widget.failed ? theme.colorScheme.error : null,
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             child: Text(
-              text,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                fontStyle: FontStyle.italic,
-                height: 1.4,
+              shown,
+              style: style,
+              softWrap: false,
+            ),
+          ),
+        ),
+        if (long)
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              child: Text(
+                _expanded ? '收起' : '展开全部（${lines.length} 行）',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
               ),
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -723,72 +826,96 @@ class _ToolCallCard extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final bool pending = !block.resultArrived;
     final bool failed = block.isError;
-    final Color accent = failed
-        ? theme.colorScheme.error
-        : (pending ? theme.colorScheme.primary : Colors.green.shade400);
+    final Color accent;
+    final Color tint;
+    if (failed) {
+      accent = theme.colorScheme.error;
+      tint = theme.colorScheme.errorContainer;
+    } else if (pending) {
+      accent = theme.colorScheme.primary;
+      tint = theme.colorScheme.primaryContainer;
+    } else {
+      accent = Colors.green.shade600;
+      tint = theme.colorScheme.surfaceContainerHighest;
+    }
+    final String name = block.name.trim().isEmpty ? '工具调用' : block.name.trim();
+    final String args = _prettyArgs(block.args);
+    final bool isBash =
+        name.toLowerCase() == 'bash' || name.toLowerCase() == 'terminal';
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(vertical: 4),
-      padding: const EdgeInsets.all(10),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(10),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(Icons.build_outlined, size: 16, color: accent),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  block.name.isEmpty ? '工具调用' : block.name,
-                  style: theme.textTheme.labelLarge,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: tint.withValues(alpha: pending ? 0.9 : 0.6),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Icon(
+                    isBash ? Icons.terminal_rounded : Icons.handyman_outlined,
+                    size: 14,
+                    color: accent,
+                  ),
                 ),
-              ),
-              if (pending)
-                const SizedBox(
-                  width: 12,
-                  height: 12,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else
-                Icon(
-                  failed ? Icons.error_outline : Icons.check_circle_outline,
-                  size: 16,
-                  color: accent,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    name,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
-            ],
+                if (pending)
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+                  )
+                else
+                  Icon(
+                    failed ? Icons.error_outline : Icons.check_circle_outline,
+                    size: 17,
+                    color: accent,
+                  ),
+              ],
+            ),
           ),
-          if (block.args.trim().isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                block.args,
-                maxLines: 8,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+          if (args.trim().isNotEmpty)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(8),
               ),
+              child: _MonoBlock(text: args, maxLines: 10),
             ),
           if (block.resultArrived && block.result.trim().isNotEmpty)
             Container(
               width: double.infinity,
-              margin: const EdgeInsets.only(top: 6),
-              padding: const EdgeInsets.all(8),
+              margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
               decoration: BoxDecoration(
-                color: theme.colorScheme.surface.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(6),
+                color: theme.colorScheme.surface.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(8),
               ),
-              child: Text(
-                block.result,
-                maxLines: 12,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
-                  color: failed ? theme.colorScheme.error : null,
-                ),
-              ),
+              child: _MonoBlock(text: block.result.trimRight(), failed: failed),
             ),
         ],
       ),
@@ -806,60 +933,99 @@ class _BashCard extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final PfBashInfo? b = bash;
     if (b == null) return const SizedBox.shrink();
+    final bool failed =
+        !b.running && ((b.exitCode != null && b.exitCode != 0) || b.cancelled);
+    final Color accent =
+        failed ? theme.colorScheme.error : theme.colorScheme.primary;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(10),
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(10),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(Icons.terminal_outlined, size: 16, color: theme.colorScheme.primary),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  b.command,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Icon(Icons.terminal_rounded, size: 14, color: accent),
                 ),
-              ),
-              if (b.running)
-                const SizedBox(
-                  width: 12,
-                  height: 12,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else if (b.exitCode != null)
-                Text(
-                  '退出 ${b.exitCode}',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: (b.exitCode == 0 && !b.cancelled)
-                        ? theme.colorScheme.onSurfaceVariant
-                        : theme.colorScheme.error,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      b.command,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
+                        fontFamilyFallback: const <String>['Courier New'],
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
-            ],
+                const SizedBox(width: 8),
+                if (b.running)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 3),
+                    child: SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                else if (b.excluded)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      '!!',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                else if (b.exitCode != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      '退出 ${b.exitCode}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: failed
+                            ? theme.colorScheme.error
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
           if (b.output.trim().isNotEmpty)
             Container(
               width: double.infinity,
-              margin: const EdgeInsets.only(top: 6),
-              padding: const EdgeInsets.all(8),
+              margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
               decoration: BoxDecoration(
-                color: theme.colorScheme.surface.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(6),
+                color: theme.colorScheme.surface.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(8),
               ),
-              child: Text(
-                b.output,
-                maxLines: 14,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
-              ),
+              child: _MonoBlock(text: b.output.trimRight(), failed: failed),
             ),
         ],
       ),

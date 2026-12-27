@@ -30,6 +30,8 @@ docs/           契约与设计笔记
 ## 验证
 
 - SDK：`D:\sdk\flutter`（PATH 已配；国内镜像 PUB_HOSTED_URL / FLUTTER_STORAGE_BASE_URL）
+- **跑完 integration_test 后 `build/app/outputs/flutter-apk/app-debug.apk` 入口变成测试**：直接装它启动会永远停在 Flutter splash 画面。
+  要给模拟器/真机装正常包，跑完测试后必须再 `flutter build apk --debug` 一次。模拟器冷启较慢，开机后等 10~15s 再截图。
 - `(cd app && flutter analyze && flutter test)`
 - `(cd packages/pf_client && dart analyze && dart test)`
 

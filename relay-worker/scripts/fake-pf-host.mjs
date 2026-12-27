@@ -102,7 +102,25 @@ const snapshots = new Map([
     sessions[0].key,
     makeSnapshot(sessions[0].key, [
       userMsg('你好，介绍一下自己'),
-      assistantMsg('我是 Pi-Flash 远程演示会话。'),
+      assistantMsg(
+        '我是 Pi-Flash 远程演示会话。\n\n' +
+          '## 块渲染对照\n\n' +
+          '这段是**加粗**、*斜体*、`行内代码` 和 [链接](https://example.com) 的示例。\n\n' +
+          '- 列表项一\n' +
+          '- 列表项二，带 `code`\n\n' +
+          '1. 第一步\n' +
+          '2. 第二步\n\n' +
+          '```dart\n' +
+          'void main() {\n' +
+          "  print('hello Pi-Flash');\n" +
+          '}\n' +
+          '```\n\n' +
+          '| 项 | 值 |\n' +
+          '| --- | --- |\n' +
+          '| 状态 | 正常 |\n' +
+          '| 设备 | 手机 |\n\n' +
+          '> 引用：桌面怎么显示，手机就怎么显示。',
+      ),
     ]),
   ],
   [
@@ -174,19 +192,39 @@ ws.on('message', (data, isBinary) => {
       snap.messages = [...snap.messages, userMsg(text)];
       snap.messageCount = snap.messages.length;
       ok({ accepted: true, key });
-      setTimeout(() => {
-        snap.messages = [
-          ...snap.messages,
-          assistantMsg(`收到：${text}`),
-        ];
+      // 流式推送演示：逐段追加 assistant 文本（约 120ms 一段），手机端逐段重解析 markdown
+      const reply =
+        `收到：${text}\n\n` +
+        '- 这是流式推送演示：每 120ms 追加一段\n' +
+        '- 手机端按块重新渲染\n\n' +
+        '```text\n' +
+        text +
+        '\n```';
+      const chunks = [];
+      for (let i = 0; i < reply.length; i += 12) chunks.push(reply.slice(i, i + 12));
+      const base = [...snap.messages];
+      let acc = '';
+      let i = 0;
+      snap.running = true;
+      snap.streaming = true;
+      const timer = setInterval(() => {
+        acc += chunks[i];
+        i += 1;
+        const done = i >= chunks.length;
+        snap.messages = [...base, assistantMsg(acc)];
         snap.messageCount = snap.messages.length;
+        if (done) {
+          snap.running = false;
+          snap.streaming = false;
+          clearInterval(timer);
+        }
         seq += 1;
         sendBin(ws, {
           t: 'evt',
           seq,
           event: { type: 'session.update', key, snapshot: snap },
         });
-      }, 300);
+      }, 120);
       return;
     }
     case 'session.new': {

@@ -1,11 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pi_flash_app/main.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pi_flash_app/connect_page.dart';
+import 'package:pi_flash_app/markdown_view.dart';
+import 'package:pi_flash_app/remote_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('未配对时显示连接页，表单校验生效', (WidgetTester tester) async {
+  testWidgets('连接页表单校验生效', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
-    await tester.pumpWidget(const PiFlashApp());
+    final RemoteController controller = RemoteController();
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(controller: controller)));
     await tester.pumpAndSettle();
 
     expect(find.text('PiFlash'), findsOneWidget);
@@ -16,5 +20,31 @@ void main() {
     await tester.tap(find.text('连接'));
     await tester.pump();
     expect(find.text('会话码长度需 16~128 位（字母/数字/_/-）'), findsOneWidget);
+  });
+
+  testWidgets('MarkdownView 渲染块结构', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: MarkdownView(
+            text: '# 标题\n\n'
+                '正文 **加粗** 与 `code`。\n\n'
+                '- 项目一\n'
+                '- 项目二\n\n'
+                '```dart\nvoid main() {}\n```\n\n'
+                '| 列A | 列B |\n| --- | --- |\n| 1 | 2 |\n\n'
+                '> 引用内容\n',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('标题'), findsOneWidget);
+    expect(find.textContaining('加粗'), findsOneWidget);
+    expect(find.text('项目一'), findsOneWidget);
+    expect(find.textContaining('void main() {}'), findsOneWidget);
+    expect(find.text('dart'), findsOneWidget);
+    expect(find.textContaining('引用内容'), findsOneWidget);
+    expect(find.text('列A'), findsOneWidget);
   });
 }
