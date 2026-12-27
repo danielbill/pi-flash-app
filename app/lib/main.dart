@@ -1,9 +1,7 @@
-import 'pf_env.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_icon.dart';
 import 'chat_page.dart';
-import 'connect_page.dart';
 import 'pf_theme.dart';
 import 'remote_controller.dart';
 
@@ -66,13 +64,8 @@ class _PiFlashAppState extends State<PiFlashApp> {
           if (!controller.booted) {
             // 启动页：深炭灰底 + 居中 PF logo（与原生 launch_logo 同尺寸同位置）
             child = const PfSplashScreen();
-          } else if (!controller.configured) {
-            // 开发环境（dev flavor 或 debug 构建）免配对：直接进对话页
-            // （初始化完自动连本地假 PF / 本地引擎）。prod 走配对页。
-            child = pfIsDevEnv
-                ? ChatPage(controller: controller)
-                : ConnectPage(controller: controller);
           } else {
+            // 本地引擎始终可用；远程配对在抽屉「配对设置」里加
             child = ChatPage(controller: controller);
           }
           return AnimatedSwitcher(

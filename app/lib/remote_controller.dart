@@ -92,7 +92,51 @@ class PairingStore {
 /// 连接后端：远程 PF（经中继）或本地引擎（手机内 pi）。
 enum PfBackend { remote, local }
 
-/// 远程连接状态机（包着 [PfClient]，给 UI 用）。
+/// 单个后端的连接槽（远程、本地各一份，互不影响）。
+class _Slot {
+  _Slot(this.kind);
+
+  final PfBackend kind;
+  PfClient? client;
+  PfConnectionStatus status = PfConnectionStatus.disconnected;
+  List<PfSessionSummary> sessions = <PfSessionSummary>[];
+  bool loadingSessions = false;
+  String activeKey = '';
+  PfSnapshot? snapshot;
+  String? authMessage;
+
+  StreamSubscription<PfConnectionStatus>? statusSub;
+  StreamSubscription<PfSnapshot>? snapSub;
+  StreamSubscription<String>? closedSub;
+  StreamSubscription<PfAuthFail>? authSub;
+
+  bool get ready => status == PfConnectionStatus.ready;
+
+  Future<void> teardown() async {
+    await statusSub?.cancel();
+    await snapSub?.cancel();
+    await closedSub?.cancel();
+    await authSub?.cancel();
+    statusSub = null;
+    snapSub = null;
+    closedSub = null;
+    authSub = null;
+    final PfClient? c = client;
+    client = null;
+    status = PfConnectionStatus.disconnected;
+    loadingSessions = false;
+    if (c != null) {
+      try {
+        await c.dispose();
+      } catch (_) {}
+    }
+  }
+}
+
+/// 连接状态机（包着两个 [PfClient]：远程 + 本地；给 UI 用）。
+///
+/// 模式是会话属性（docs/本地引擎模式.md §10）：远程会话和本地会话可并存，
+/// 当前「活动槽」决定对话页显示哪个后端的会话快照。
 class RemoteController extends ChangeNotifier {
   RemoteController({PairingStore? store, LocalEngine? localEngine})
       : _store = store ?? PairingStore(),
@@ -102,25 +146,42 @@ class RemoteController extends ChangeNotifier {
   final LocalEngine _local;
   final StreamController<String> _toasts = StreamController<String>.broadcast();
 
+  final _Slot _localSlot = _Slot(PfBackend.local);
+  final _Slot _remoteSlot = _Slot(PfBackend.remote);
+
+  /// 当前活动后端（默认本地；点会话时跟着该会话的后端走）。
+  PfBackend activeBackend = PfBackend.local;
+
   Pairing? pairing;
-  PfClient? _client;
-  PfBackend _backend = PfBackend.remote;
-  StreamSubscription<PfConnectionStatus>? _statusSub;
-  StreamSubscription<PfSnapshot>? _snapSub;
-  StreamSubscription<String>? _closedSub;
-  StreamSubscription<PfAuthFail>? _authSub;
 
-  PfConnectionStatus status = PfConnectionStatus.disconnected;
-  List<PfSessionSummary> sessions = <PfSessionSummary>[];
-  String activeKey = '';
-  PfSnapshot? snapshot;
-  bool loadingSessions = false;
-  String? authMessage;
-  String? pairingNote;
+  _Slot get _slot => activeBackend == PfBackend.local ? _localSlot : _remoteSlot;
+  _Slot _slotOf(PfBackend b) => b == PfBackend.local ? _localSlot : _remoteSlot;
 
-  /// 当前后端（远程 / 本地）。
-  PfBackend get backend => _backend;
-  bool get isLocal => _backend == PfBackend.local;
+  /// 当前活动后端的连接状态。
+  PfConnectionStatus get status => _slot.status;
+
+  /// 当前活动后端的会话列表。
+  List<PfSessionSummary> get activeSessions => _slot.sessions;
+
+  String get activeKey => _slot.activeKey;
+  PfSnapshot? get snapshot => _slot.snapshot;
+
+  /// 本地会话（抽屉「本地」分组，按修改时间倒序）。
+  List<PfSessionSummary> get localSessions => _sorted(_localSlot.sessions);
+
+  /// 远程会话（抽屉「远程」分组，按修改时间倒序）。
+  List<PfSessionSummary> get remoteSessions => _sorted(_remoteSlot.sessions);
+
+  static List<PfSessionSummary> _sorted(List<PfSessionSummary> src) {
+    final List<PfSessionSummary> out = List<PfSessionSummary>.of(src);
+    out.sort((PfSessionSummary a, PfSessionSummary b) =>
+        b.modifiedMs.compareTo(a.modifiedMs));
+    return out;
+  }
+
+  /// 当前后端。
+  PfBackend get backend => activeBackend;
+  bool get isLocal => activeBackend == PfBackend.local;
 
   /// 本地引擎安装/启动进度（UI 展示「正在准备引擎…」）。
   double? get localProgress => _local.progress;
@@ -133,10 +194,19 @@ class RemoteController extends ChangeNotifier {
   /// 控制器已销毁（异步重试循环要停）
   bool _disposed = false;
 
-  bool get configured => _client != null || isLocal;
-  bool get isReady => status == PfConnectionStatus.ready;
-  PfServerInfo? get server => _client?.server;
+  /// 本地引擎始终可用（手机本机模式），所以配不再决定能不能进主页。
+  bool get configured => true;
+  bool get isReady => _slot.ready;
+  bool get localReady => _localSlot.ready;
+  bool get remoteReady => _remoteSlot.ready;
+  PfServerInfo? get server => _slot.client?.server;
+  PfServerInfo? get remoteServer => _remoteSlot.client?.server;
   Stream<String> get toasts => _toasts.stream;
+
+  bool get loadingSessions =>
+      _localSlot.loadingSessions || _remoteSlot.loadingSessions;
+
+  String? get authMessage => _remoteSlot.authMessage;
 
   /// 启动页最短展示（对齐桌面 startup.rs MIN_SPLASH = 500ms）。
   static const Duration _minSplash = Duration(milliseconds: 500);
@@ -144,21 +214,20 @@ class RemoteController extends ChangeNotifier {
   Future<void> init() async {
     final Stopwatch sw = Stopwatch()..start();
     try {
-      final Pairing? p = await _store.load();
+      // dev 远程专用模式（集成测试）：只连假 PF，不启本地引擎
+      final bool devRemoteOnly = pfIsDevEnv && pfDevUseRemote;
+      Pairing? p = await _store.load();
+      if (p == null && devRemoteOnly) {
+        p = const Pairing(relay: kDevRelay, code: kDevCode, password: kDevPassword);
+      }
+      if (devRemoteOnly) activeBackend = PfBackend.remote;
       if (p != null) {
-        await connect(p, save: false);
-        return;
+        pairing = p;
+        unawaited(_connectRemote(p));
+      } else {
+        // 没配对：常驻本地引擎
+        unawaited(_connectLocal());
       }
-      if (pfIsDevEnv && pfDevUseRemote) {
-        await connect(
-          const Pairing(relay: kDevRelay, code: kDevCode, password: kDevPassword),
-          save: false,
-        );
-        return;
-      }
-      // 没配对：走本地引擎（手机里跑 pi）。不 await：安装要几十秒，让主页显示进度。
-      _backend = PfBackend.local;
-      unawaited(connectLocal());
     } finally {
       final int remain = _minSplash.inMilliseconds - sw.elapsedMilliseconds;
       if (remain > 0) {
@@ -169,56 +238,61 @@ class RemoteController extends ChangeNotifier {
     }
   }
 
-  /// 连接（先拆旧连接）。[save]=false 用于启动恢复，不重复写盘。
+  /// 配对并连远程（配对设置页提交）。[save]=false 用于启动恢复，不重复写盘。
   Future<void> connect(Pairing p, {bool save = true}) async {
-    _backend = PfBackend.remote;
-    await _teardownClient();
     pairing = p;
-    pairingNote = null;
-    authMessage = null;
-    sessions = <PfSessionSummary>[];
-    snapshot = null;
-    activeKey = '';
     if (save) await _store.save(p);
+    activeBackend = PfBackend.remote;
+    await _connectRemote(p);
+  }
+
+  Future<void> _connectRemote(Pairing p) async {
+    await _remoteSlot.teardown();
+    _remoteSlot.authMessage = null;
+    _remoteSlot.sessions = <PfSessionSummary>[];
+    _remoteSlot.activeKey = '';
+    _remoteSlot.snapshot = null;
     final PfClient client = PfClient(
       relay: _normalizeRelay(p.relay),
       code: p.code.trim(),
       password: p.password.trim(),
-      deviceName: p.deviceName.trim().isEmpty ? 'PiFlash Phone' : p.deviceName.trim(),
+      deviceName:
+          p.deviceName.trim().isEmpty ? 'PiFlash Phone' : p.deviceName.trim(),
       platform: defaultTargetPlatform.name,
     );
-    _client = client;
-    _statusSub = client.statusStream.listen(_onStatus);
-    _snapSub = client.snapshots.listen(_onSnapshotUpdate);
-    _closedSub = client.closedSessions.listen(_onSessionClosed);
-    _authSub = client.authFailures.listen(_onAuthFail);
-    status = PfConnectionStatus.disconnected;
+    _remoteSlot.client = client;
+    _remoteSlot.statusSub =
+        client.statusStream.listen((PfConnectionStatus s) => _onStatus(_remoteSlot, s));
+    _remoteSlot.snapSub =
+        client.snapshots.listen((PfSnapshot s) => _onSnapshot(_remoteSlot, s));
+    _remoteSlot.closedSub =
+        client.closedSessions.listen((String k) => _onClosed(_remoteSlot, k));
+    _remoteSlot.authSub =
+        client.authFailures.listen((PfAuthFail f) => _onAuthFail(_remoteSlot, f));
+    _remoteSlot.status = PfConnectionStatus.disconnected;
     notifyListeners();
     client.connect();
   }
 
   /// 连本地引擎：装 runtime → 起 EngineService → 拿 bridge.json → 用 PfClient 连
   /// ws://127.0.0.1（契约 v0 同一套，UI 无感）。
-  Future<void> connectLocal() async {
-    _backend = PfBackend.local;
-    await _teardownClient();
-    pairing = null;
-    pairingNote = null;
-    authMessage = null;
-    sessions = <PfSessionSummary>[];
-    snapshot = null;
-    activeKey = '';
-    status = PfConnectionStatus.disconnected;
+  Future<void> _connectLocal() async {
+    await _localSlot.teardown();
+    _localSlot.authMessage = null;
+    _localSlot.sessions = <PfSessionSummary>[];
+    _localSlot.activeKey = '';
+    _localSlot.snapshot = null;
+    _localSlot.status = PfConnectionStatus.disconnected;
     notifyListeners();
     LocalBridgeInfo? bi = await _local.ensure();
-    while (bi == null && _backend == PfBackend.local && !_disposed) {
+    while (bi == null && !_disposed) {
       // 引擎拉起慢/崩溃重拉：隔 2s 重试，不自暴自弃停在转圈
       await Future<void>.delayed(const Duration(seconds: 2));
-      if (_backend != PfBackend.local) return;
+      if (_disposed) return;
       bi = await _local.ensure();
     }
-    if (bi == null || _backend != PfBackend.local) {
-      status = PfConnectionStatus.disconnected;
+    if (bi == null) {
+      _localSlot.status = PfConnectionStatus.disconnected;
       notifyListeners();
       return;
     }
@@ -232,22 +306,16 @@ class RemoteController extends ChangeNotifier {
       handshakeTimeout: const Duration(seconds: 10),
       minBackoff: const Duration(milliseconds: 500),
     );
-    _client = client;
-    _statusSub = client.statusStream.listen(_onStatus);
-    _snapSub = client.snapshots.listen(_onSnapshotUpdate);
-    _closedSub = client.closedSessions.listen(_onSessionClosed);
-    _authSub = client.authFailures.listen(_onAuthFail);
+    _localSlot.client = client;
+    _localSlot.statusSub = client.statusStream
+        .listen((PfConnectionStatus s) => _onStatus(_localSlot, s));
+    _localSlot.snapSub =
+        client.snapshots.listen((PfSnapshot s) => _onSnapshot(_localSlot, s));
+    _localSlot.closedSub =
+        client.closedSessions.listen((String k) => _onClosed(_localSlot, k));
+    _localSlot.status = PfConnectionStatus.disconnected;
     notifyListeners();
     client.connect();
-  }
-
-  /// 切后端：远程优先（有配对就用远程），否则本地。
-  Future<void> switchBackend(PfBackend b) async {
-    if (b == PfBackend.remote && pairing != null) {
-      await connect(pairing!, save: false);
-    } else {
-      await connectLocal();
-    }
   }
 
   String _normalizeRelay(String relay) {
@@ -259,140 +327,127 @@ class RemoteController extends ChangeNotifier {
   /// 修改口令（认证失败时用；连接保持，立刻重发 hello）。
   void updatePassword(String password) {
     final Pairing? p = pairing;
-    final PfClient? c = _client;
+    final PfClient? c = _remoteSlot.client;
     if (p == null || c == null) return;
     pairing = p.copyWith(password: password);
     _store.save(pairing!);
-    authMessage = null;
+    _remoteSlot.authMessage = null;
     c.updatePassword(password.trim());
     notifyListeners();
   }
 
-  /// 断开并忘掉配对（回到连接页）。
+  /// 断开并忘掉远程配对（本地引擎不受影响）。
   Future<void> forgetPairing() async {
-    await _teardownClient();
+    await _remoteSlot.teardown();
     pairing = null;
-    sessions = <PfSessionSummary>[];
-    snapshot = null;
-    activeKey = '';
-    status = PfConnectionStatus.disconnected;
-    authMessage = null;
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.remove('pf_code');
-    await prefs.remove('pf_password');
+    _remoteSlot.authMessage = null;
+    _remoteSlot.sessions = <PfSessionSummary>[];
+    _remoteSlot.activeKey = '';
+    _remoteSlot.snapshot = null;
+    if (activeBackend == PfBackend.remote) activeBackend = PfBackend.local;
     await _store.clear();
     if (!_toasts.isClosed) _toasts.add('已清除配对信息');
     notifyListeners();
   }
 
-  Future<void> _teardownClient() async {
-    await _statusSub?.cancel();
-    await _snapSub?.cancel();
-    await _closedSub?.cancel();
-    await _authSub?.cancel();
-    _statusSub = null;
-    _snapSub = null;
-    _closedSub = null;
-    _authSub = null;
-    final PfClient? c = _client;
-    _client = null;
-    if (c != null) {
-      try {
-        await c.dispose();
-      } catch (_) {}
-    }
-  }
-
-  void _onStatus(PfConnectionStatus s) {
-    status = s;
+  void _onStatus(_Slot slot, PfConnectionStatus s) {
+    slot.status = s;
     if (s == PfConnectionStatus.ready) {
-      pairingNote = null;
-      authMessage = null;
+      slot.authMessage = null;
       notifyListeners();
-      unawaited(_onReadyReconnected());
+      unawaited(_onReadyReconnected(slot));
     } else {
       // 断开时保留最后一份快照（陈旧消息仍可看），恢复后自动重订阅刷新
       notifyListeners();
     }
   }
 
-  /// 连上（含断线重连）后：刷新会话列表 + 自动重订阅当前会话。
-  Future<void> _onReadyReconnected() async {
-    await refreshSessions();
-    final PfClient? c = _client;
+  /// 连上（含断线重连）后：刷新该后端会话列表 + 自动重订阅它打开的会话。
+  Future<void> _onReadyReconnected(_Slot slot) async {
+    await _refreshSessionsOf(slot);
+    final PfClient? c = slot.client;
     if (c == null || !c.isReady) return;
-    final String key = activeKey.isNotEmpty ? activeKey : (snapshot?.key ?? '');
+    final String key = slot.activeKey;
     if (key.isEmpty) return;
     try {
       final PfSnapshot snap = await c.subscribe(key);
-      if (!identical(_client, c)) return;
-      activeKey = snap.key.isNotEmpty ? snap.key : key;
-      snapshot = snap;
+      if (!identical(slot.client, c)) return;
+      slot.activeKey = snap.key.isNotEmpty ? snap.key : key;
+      slot.snapshot = snap;
       notifyListeners();
     } on PfRemoteError catch (e) {
       if (e.code == PfErrorCodes.notLoaded) {
-        await openSession(key);
+        await openSession(key, backend: slot.kind);
       }
     } catch (_) {}
   }
 
   /// APP 回到前台：不等退避计时器，立刻重连（Android 后台会挂起网络）。
   void onAppResumed() {
-    final PfClient? c = _client;
-    if (c == null) return;
-    c.reconnectNow();
+    _localSlot.client?.reconnectNow();
+    _remoteSlot.client?.reconnectNow();
   }
 
-  void _onAuthFail(PfAuthFail fail) {
+  void _onAuthFail(_Slot slot, PfAuthFail fail) {
+    final String msg;
     switch (fail.code) {
       case PfErrorCodes.badPassword:
-        authMessage = '口令错误，请检查后重试';
+        msg = '口令错误，请检查后重试';
       case PfErrorCodes.throttled:
         final int? ms = fail.retryAfterMs;
-        authMessage = ms != null && ms > 0
+        msg = ms != null && ms > 0
             ? '口令错误次数过多，${(ms / 1000).ceil()} 秒后再试'
             : '口令错误次数过多，请稍后再试';
       case PfErrorCodes.unsupportedVersion:
-        authMessage = '协议版本不兼容（APP 过旧或 PF 过旧）';
+        msg = '协议版本不兼容（APP 过旧或 PF 过旧）';
       default:
-        authMessage = fail.message.isEmpty ? '认证失败（${fail.code}）' : fail.message;
+        msg = fail.message.isEmpty ? '认证失败（${fail.code}）' : fail.message;
     }
+    slot.authMessage = msg;
     notifyListeners();
   }
 
-  void _onSnapshotUpdate(PfSnapshot s) {
-    if (activeKey.isNotEmpty && s.key != activeKey) {
+  void _onSnapshot(_Slot slot, PfSnapshot s) {
+    if (slot.activeKey.isNotEmpty && s.key != slot.activeKey) {
       // draft → 文件 的池键迁移：同步更新
-      activeKey = s.key;
+      slot.activeKey = s.key;
     }
-    snapshot = s;
-    if (activeKey.isEmpty) activeKey = s.key;
+    slot.snapshot = s;
+    if (slot.activeKey.isEmpty) slot.activeKey = s.key;
     notifyListeners();
   }
 
-  void _onSessionClosed(String key) {
-    if (key == activeKey || key == snapshot?.key) {
-      snapshot = null;
+  void _onClosed(_Slot slot, String key) {
+    if (key == slot.activeKey || key == slot.snapshot?.key) {
+      slot.snapshot = null;
       notifyListeners();
     }
   }
 
+  /// 刷新两个后端的会话列表（抽屉下拉/刷新钮用）。
   Future<void> refreshSessions() async {
-    final PfClient? c = _client;
+    await Future.wait(<Future<void>>[
+      _refreshSessionsOf(_localSlot),
+      _refreshSessionsOf(_remoteSlot),
+    ]);
+  }
+
+  Future<void> _refreshSessionsOf(_Slot slot, {bool autoOpen = true}) async {
+    final PfClient? c = slot.client;
     if (c == null || !c.isReady) return;
-    loadingSessions = true;
+    slot.loadingSessions = true;
     notifyListeners();
     try {
       final PfSessionsList list = await c.listSessions();
-      sessions = list.sessions;
-      if (activeKey.isEmpty) {
+      slot.sessions = list.sessions;
+      if (autoOpen && activeBackend == slot.kind && slot.activeKey.isEmpty) {
         final String want = list.activeKey.isNotEmpty
             ? list.activeKey
-            : (sessions.isNotEmpty ? sessions.first.key : '');
+            : (slot.sessions.isNotEmpty ? slot.sessions.first.key : '');
         if (want.isNotEmpty) {
-          loadingSessions = false;
+          slot.loadingSessions = false;
           notifyListeners();
-          await openSession(want);
+          await openSession(want, backend: slot.kind);
           return;
         }
       }
@@ -403,39 +458,62 @@ class RemoteController extends ChangeNotifier {
     } catch (_) {
       // 网络抖动不刷屏：重连成功后会自动再刷
     } finally {
-      loadingSessions = false;
+      slot.loadingSessions = false;
       notifyListeners();
     }
   }
 
-  Future<void> openSession(String key) async {
-    final PfClient? c = _client;
+  PfBackend? _backendOfKey(String key) {
+    if (_localSlot.sessions.any((PfSessionSummary s) => s.key == key)) {
+      return PfBackend.local;
+    }
+    if (_remoteSlot.sessions.any((PfSessionSummary s) => s.key == key)) {
+      return PfBackend.remote;
+    }
+    return null;
+  }
+
+  Future<void> openSession(String key, {PfBackend? backend}) async {
+    final PfBackend b = backend ?? _backendOfKey(key) ?? activeBackend;
+    final _Slot slot = _slotOf(b);
+    final PfClient? c = slot.client;
     if (c == null || !c.isReady) return;
+    if (activeBackend != b) {
+      activeBackend = b;
+      notifyListeners();
+    }
     try {
       final PfSnapshot first = await c.openSession(key);
       final PfSnapshot snap = await c.subscribe(key);
-      activeKey = snap.key.isNotEmpty ? snap.key : key;
-      snapshot = snap.key.isNotEmpty ? snap : first;
-      authMessage = null;
+      slot.activeKey = snap.key.isNotEmpty ? snap.key : key;
+      slot.snapshot = snap.key.isNotEmpty ? snap : first;
+      slot.authMessage = null;
       notifyListeners();
     } on PfRemoteError catch (e) {
       if (!_isNetworkError(e.code)) _toast('打开会话失败：${e.message}');
     } catch (_) {}
   }
 
-  Future<void> newSession() async {
-    final PfClient? c = _client;
+  /// 新建会话。默认用当前后端；从选择弹窗进来时显式传 backend。
+  Future<void> newSession({PfBackend? backend}) async {
+    final PfBackend b = backend ?? activeBackend;
+    final _Slot slot = _slotOf(b);
+    final PfClient? c = slot.client;
     if (c == null || !c.isReady) return;
+    if (activeBackend != b) {
+      activeBackend = b;
+      notifyListeners();
+    }
     try {
       final String key = await c.newSession();
-      await refreshSessions();
+      await _refreshSessionsOf(slot, autoOpen: false);
       if (key.isNotEmpty) {
-        activeKey = key;
+        slot.activeKey = key;
         try {
           final PfSnapshot snap = await c.subscribe(key);
-          snapshot = snap;
+          slot.snapshot = snap;
         } catch (_) {
-          snapshot = null;
+          slot.snapshot = null;
         }
         notifyListeners();
       }
@@ -450,26 +528,27 @@ class RemoteController extends ChangeNotifier {
       code == 'closed' ||
       code == PfErrorCodes.unauthenticated;
 
-  /// 返回是否已被电脑端受理（false 时 UI 保留输入框文字，静默等重连）。
+  /// 返回是否已被对端受理（false 时 UI 保留输入框文字，静默等重连）。
   Future<bool> sendText(String text) async {
-    final PfClient? c = _client;
+    final _Slot slot = _slot;
+    final PfClient? c = slot.client;
     final String t = text.trim();
     if (c == null || !c.isReady || t.isEmpty) return false;
-    if (activeKey.isEmpty) {
-      await newSession();
+    if (slot.activeKey.isEmpty) {
+      await newSession(backend: slot.kind);
     }
-    final String key = activeKey;
+    final String key = slot.activeKey;
     if (key.isEmpty) return false;
     try {
-      if (snapshot?.busy == true) {
+      if (slot.snapshot?.busy == true) {
         await c.steer(key, t);
-      } else if (snapshot == null) {
+      } else if (slot.snapshot == null) {
         // 草稿会话还没订阅过：先 prompt，PF 会推送 update
         await c.prompt(key, t);
       } else {
         await c.prompt(key, t);
         // prompt 之后进入运行态；立即拉一次快照让 UI 有反馈
-        unawaited(_refreshSnapshotSoon(key));
+        unawaited(_refreshSnapshotSoon(slot, key));
       }
       return true;
     } on PfRemoteError catch (e) {
@@ -480,24 +559,25 @@ class RemoteController extends ChangeNotifier {
     }
   }
 
-  Future<void> _refreshSnapshotSoon(String key) async {
+  Future<void> _refreshSnapshotSoon(_Slot slot, String key) async {
     await Future<void>.delayed(const Duration(milliseconds: 150));
-    final PfClient? c = _client;
+    final PfClient? c = slot.client;
     if (c == null || !c.isReady) return;
     try {
       final PfSnapshot s = await c.sessionHistory(key);
-      if (key == activeKey) {
-        snapshot = s;
+      if (key == slot.activeKey) {
+        slot.snapshot = s;
         notifyListeners();
       }
     } catch (_) {}
   }
 
   Future<void> abort() async {
-    final PfClient? c = _client;
-    if (c == null || !c.isReady || activeKey.isEmpty) return;
+    final _Slot slot = _slot;
+    final PfClient? c = slot.client;
+    if (c == null || !c.isReady || slot.activeKey.isEmpty) return;
     try {
-      await c.abort(activeKey);
+      await c.abort(slot.activeKey);
     } on PfRemoteError catch (e) {
       if (!_isNetworkError(e.code)) _toast('中止失败：${e.message}');
     } catch (_) {}
@@ -510,8 +590,13 @@ class RemoteController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _teardownClient();
+    unawaited(_teardownAll());
     _toasts.close();
     super.dispose();
+  }
+
+  Future<void> _teardownAll() async {
+    await _localSlot.teardown();
+    await _remoteSlot.teardown();
   }
 }
