@@ -6,6 +6,8 @@
 //   - 文本帧 = 控制帧（paired / peer-lost）；二进制帧 = 数据帧原样转发
 //   - 第三方连接同一 code 直接拒绝（code 即能力凭据，须足够随机）
 
+import { DurableObject } from "cloudflare:workers";
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -19,7 +21,12 @@ export default {
         return new Response("invalid role", { status: 400 });
       }
       const id = env.RELAY.idFromName(code);
-      return env.RELAY.get(id).fetch(request);
+      try {
+        return await env.RELAY.get(id).fetch(request);
+      } catch (e) {
+        console.error("relay fetch failed", e);
+        return new Response("relay error", { status: 500 });
+      }
     }
     if (url.pathname === "/health") {
       return new Response("pf-relay ok");
@@ -30,49 +37,66 @@ export default {
 
 const OTHER = { host: "guest", guest: "host" };
 
-export class Relay {
+export class Relay extends DurableObject {
   async fetch(request) {
-    const url = new URL(request.url);
-    const role = url.searchParams.get("role");
+    try {
+      const url = new URL(request.url);
+      const role = url.searchParams.get("role");
 
-    if (request.headers.get("Upgrade") !== "websocket") {
-      return new Response("expected websocket", { status: 426 });
+      if (request.headers.get("Upgrade") !== "websocket") {
+        return new Response("expected websocket", { status: 426 });
+      }
+
+      // 同角色重复连接：拒绝（一个 code 只允许 host+guest 各一个）
+      const same = this.ctx.getWebSockets(role);
+      if (same.length > 0) {
+        return new Response("role busy", { status: 409 });
+      }
+
+      const peer = this.ctx.getWebSockets(OTHER[role]);
+      const paired = peer.length > 0;
+
+      const webSocketPair = new WebSocketPair();
+      this.ctx.acceptWebSocket(webSocketPair[1], [role]);
+
+      if (paired) {
+        setTimeout(() => {
+          try {
+            webSocketPair[1].send(JSON.stringify({ type: "paired" }));
+            peer[0].send(JSON.stringify({ type: "paired" }));
+          } catch (e) {
+            console.error("paired send failed", e);
+          }
+        }, 0);
+      }
+
+      return new Response(null, { status: 101, webSocket: webSocketPair[0] });
+    } catch (e) {
+      console.error("relay do fetch failed", e);
+      return new Response("relay error", { status: 500 });
     }
+  }
 
-    // 同角色重复连接：拒绝（一个 code 只允许 host+guest 各一个）
-    const same = this.ctx.getWebSockets(role);
-    if (same.length > 0) {
-      return new Response("role busy", { status: 409 });
-    }
-
-    const peer = this.ctx.getWebSockets(OTHER[role]);
-    const paired = peer.length > 0;
-
-    const webSocketPair = new WebSocketPair();
-    this.ctx.acceptWebSocket(webSocketPair[1], [role]);
-
-    if (paired) {
-      webSocketPair[1].send(JSON.stringify({ type: "paired" }));
-      peer[0].send(JSON.stringify({ type: "paired" }));
-    }
-
-    return new Response(null, { status: 101, webSocket: webSocketPair[0] });
+  _peerOf(ws) {
+    // 不用 ws.tags（miniflare 未实现），按 websocket 归属判断角色
+    if (this.ctx.getWebSockets("host").includes(ws)) return this.ctx.getWebSockets("guest")[0];
+    return this.ctx.getWebSockets("host")[0];
   }
 
   async webSocketMessage(ws, message) {
+    const peer = this._peerOf(ws);
+    if (!peer) return;
     if (typeof message !== "string") {
       // 数据帧：转发给对端（原样二进制）
-      const peer = this.ctx.getWebSockets(OTHER[ws.tags[0]])[0];
-      if (peer) peer.send(message);
+      peer.send(message);
       return;
     }
     // 控制帧：仅允许客户端侧的打洞候选（v0 不处理，忽略未知文本）
-    const peer = this.ctx.getWebSockets(OTHER[ws.tags[0]])[0];
-    if (peer && this._isCandidate(message)) peer.send(message);
+    if (this._isCandidate(message)) peer.send(message);
   }
 
   async webSocketClose(ws) {
-    const peer = this.ctx.getWebSockets(OTHER[ws.tags[0]])[0];
+    const peer = this._peerOf(ws);
     if (peer) peer.send(JSON.stringify({ type: "peer-lost" }));
   }
 
