@@ -98,17 +98,21 @@ def main() -> None:
         write_png(src.resize((legacy_px, legacy_px), Image.LANCZOS),
                   f'mipmap-{name}/ic_launcher.png')
 
-        # 自适应图标前景：108dp 画布，标宽占 56%（在 66dp 安全区内）
+        # 自适应图标前景：108dp 画布。墨迹宽 50%（闪电斜体尖端距圆边留
+        # 3~4dp 呼吸感）；光学下移 2%（P 的视觉质心偏上、闪电尖端朝上，
+        # 几何居中看着「顶上边悬下边」，下移后上留白略大于下留白才正）。
         marks_white = tinted_marks(src, (255, 255, 255), 1.0)
         alpha_w = marks_white.getchannel('A').point(lambda a: 255 if a > 8 else 0)
         tight_w = marks_white.crop(alpha_w.getbbox())
         fg_px = round(108 * scale)
         fg = Image.new('RGBA', (fg_px, fg_px), (0, 0, 0, 0))
-        target_w = round(fg_px * 0.56)
+        target_w = round(fg_px * 0.50)
         target_h = round(target_w * tight_w.height / tight_w.width)
         scaled_w = tight_w.resize((target_w, target_h), Image.LANCZOS)
+        bias = round(fg_px * 0.02)  # 光学下移 ~2dp
         fg.alpha_composite(
-            scaled_w, ((fg_px - target_w) // 2, (fg_px - target_h) // 2))
+            scaled_w,
+            ((fg_px - target_w) // 2, (fg_px - target_h) // 2 + bias))
         write_png(fg, f'mipmap-{name}/ic_launcher_foreground.png')
 
     # 去掉旧版本按主题日夜生成的残留
