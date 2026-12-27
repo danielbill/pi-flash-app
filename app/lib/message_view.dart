@@ -68,6 +68,11 @@ List<Widget> buildMessageChildren(
     while (j < ms.length && ms[j].role == 'assistant') {
       j++;
     }
+    if (j == i) {
+      // 其它角色（如 system）：不渲染，跳过（不跳过会死循环→OOM）
+      i++;
+      continue;
+    }
     final List<PfMessage> turn = ms.sublist(i, j);
     final bool isLastTurn = j == ms.length;
     final bool working = live && isLastTurn;
@@ -256,7 +261,7 @@ class _TurnViewState extends State<_TurnView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          if (foldRow != null) foldRow,
+          ?foldRow,
           if (open && groupBody.isNotEmpty) const SizedBox(height: PfSpace.sp4),
           ...groupBody,
           if (hasFinalAnswer) ...<Widget>[

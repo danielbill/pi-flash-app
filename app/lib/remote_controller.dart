@@ -130,6 +130,9 @@ class RemoteController extends ChangeNotifier {
   /// 启动初始化是否完成（完成前显示启动页：黑屏 + PF logo）
   bool booted = false;
 
+  /// 控制器已销毁（异步重试循环要停）
+  bool _disposed = false;
+
   bool get configured => _client != null || isLocal;
   bool get isReady => status == PfConnectionStatus.ready;
   PfServerInfo? get server => _client?.server;
@@ -207,8 +210,14 @@ class RemoteController extends ChangeNotifier {
     activeKey = '';
     status = PfConnectionStatus.disconnected;
     notifyListeners();
-    final LocalBridgeInfo? bi = await _local.ensure();
-    if (bi == null) {
+    LocalBridgeInfo? bi = await _local.ensure();
+    while (bi == null && _backend == PfBackend.local && !_disposed) {
+      // 引擎拉起慢/崩溃重拉：隔 2s 重试，不自暴自弃停在转圈
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (_backend != PfBackend.local) return;
+      bi = await _local.ensure();
+    }
+    if (bi == null || _backend != PfBackend.local) {
       status = PfConnectionStatus.disconnected;
       notifyListeners();
       return;
@@ -500,6 +509,7 @@ class RemoteController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _teardownClient();
     _toasts.close();
     super.dispose();

@@ -61,11 +61,12 @@ class LocalEngine extends ChangeNotifier {
 
   Future<LocalBridgeInfo?> start() async {
     starting = true;
+    error = null;
     notifyListeners();
     try {
       await _ch.invokeMethod('engine.start');
-      // 等 bridge.json 出现且可连
-      for (var i = 0; i < 40; i++) {
+      // 等 bridge.json 出现且可连（首次/重启后引擎拉起要十几秒，给够 30s）
+      for (var i = 0; i < 120; i++) {
         final Map<dynamic, dynamic>? m = await _ch.invokeMethod('engine.info') as Map<dynamic, dynamic>?;
         final int? port = m?['port'] as int?;
         final String? token = m?['token'] as String?;

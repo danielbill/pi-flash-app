@@ -394,34 +394,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       );
     }
     final List<Widget> children = <Widget>[];
-    if (snap.messagesTruncated) {
-      children.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Text(
-            '仅显示最近 ${snap.messages.length} 条消息（共 ${snap.messageCount} 条）',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      );
-    }
-    if (snap.messages.isEmpty) {
-      children.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 48),
-          child: Text(
-            '还没有消息，发一句试试',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      );
-    }
     children.addAll(buildMessageChildren(context, snap, live: _online));
     return ListView(
       controller: _scroll,
@@ -608,11 +580,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                 ),
                             ],
                           ),
-                          subtitle: Text(
-                            s.preview,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                          subtitle: (s.preview.isEmpty || s.preview == s.displayTitle)
+                              ? null
+                              : Text(
+                                  s.preview,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                           onTap: () {
                             Navigator.pop(context);
                             c.openSession(s.key);

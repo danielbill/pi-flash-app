@@ -14,7 +14,7 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { readFileSync, existsSync, readdirSync, statSync, mkdirSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, statSync, mkdirSync, openSync, readSync, closeSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { homedir, hostname } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -131,6 +131,7 @@ class SessionTable {
   constructor(agentDir) {
     this.agentDir = agentDir;
     this.sessions = new Map();  // key(path) -> info
+    this.metaCache = new Map(); // key(path) -> {mtimeMs, size, preview, name, messageCount}
   }
   get root() { return join(this.agentDir, "sessions"); }
   scan() {
@@ -143,11 +144,43 @@ class SessionTable {
         if (!f.endsWith(".jsonl")) continue;
         const p = join(dir, f);
         const st = statSync(p);
-        out.set(p, { key: p, id: f.replace(/\.jsonl$/, ""), mtimeMs: st.mtimeMs, size: st.size });
+        const meta = this.#meta(p, st);
+        out.set(p, { key: p, id: f.replace(/\.jsonl$/, ""), mtimeMs: st.mtimeMs, size: st.size, ...meta });
       }
     }
     this.sessions = out;
     return out;
+  }
+  /** 读 jsonl 前 256KB 抽 preview/name/messageCount，按 mtime+size 缓存。 */
+  #meta(p, st) {
+    const hit = this.metaCache.get(p);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit;
+    let preview = ""; let name = ""; let count = 0;
+    try {
+      const len = Math.min(st.size, 256 * 1024);
+      const buf = Buffer.alloc(len);
+      const fd = openSync(p, "r");
+      const n = readSync(fd, buf, 0, len, 0);
+      closeSync(fd);
+      for (const line of buf.subarray(0, n).toString("utf8").split("\n")) {
+        if (!line) continue;
+        let j; try { j = JSON.parse(line); } catch { break; } // 末行可能被截断
+        if (j.type === "session_info" && j.name) name = String(j.name);
+        if (j.type === "message") {
+          count++;
+          const m = j.message || {};
+          if (!preview && m.role === "user") {
+            let t = "";
+            if (typeof m.content === "string") t = m.content;
+            else if (Array.isArray(m.content)) t = m.content.filter((c) => c && c.type === "text").map((c) => c.text).join(" ");
+            preview = String(t || "").replace(/\s+/g, " ").trim().slice(0, 120);
+          }
+        }
+      }
+    } catch { /* 读不了就当空 */ }
+    const meta = { mtimeMs: st.mtimeMs, size: st.size, preview, name, messageCount: count };
+    this.metaCache.set(p, meta);
+    return meta;
   }
 }
 
@@ -366,7 +399,7 @@ class Gateway {
   #sessionsList() {
     const t = this.table.scan();
     const sessions = [...t.values()].sort((a, b) => b.mtimeMs - a.mtimeMs).map((s) => ({
-      key: s.key, id: s.id, cwd: "", name: "", preview: "", messageCount: 0, modifiedMs: Math.round(s.mtimeMs),
+      key: s.key, id: s.id, cwd: "", name: s.name || "", preview: s.preview || "", messageCount: s.messageCount || 0, modifiedMs: Math.round(s.mtimeMs),
       running: false, loaded: s.key === this.live.current?.key, pinned: false, unread: false,
     }));
     return { activeKey: this.live.current?.key || "", sessions };
@@ -376,16 +409,16 @@ class Gateway {
     const st = statSafe(key);
     if (!st) throw this.remoteError("not_found", "会话不存在");
     await this.rpc.request("switch_session", { sessionPath: key });
+    this.live.reset();   // 注意：reset 会清 current，必须先 reset 再设 current
     this.live.current = { key, file: key, cwd: this.rpc.cwd };
-    this.live.reset();
     const hist = await this.rpc.request("get_messages");
-    this.live.loadFromHistory(hist.messages || []);
+    this.live.loadFromHistory(hist.data?.messages || []);
     return this.live.snapshot();
   }
   async #history(key) {
     if (this.live.current?.key !== key) throw this.remoteError("not_loaded", "先 session.open");
     const hist = await this.rpc.request("get_messages");
-    this.live.loadFromHistory(hist.messages || []);
+    this.live.loadFromHistory(hist.data?.messages || []);
     return { messages: this.live.messages.map((m) => { const { message, ...rest } = m; return rest; }) };
   }
   #subscribe(key) {

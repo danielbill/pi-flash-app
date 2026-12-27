@@ -37,3 +37,4 @@ app/android/app/src/main/assets/payload.sha256
 # 临时大文件（runtime 缓存、测试产物）
 tmp/
 __pycache__/
+local-engine/tool/payload.sha256
