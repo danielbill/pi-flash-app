@@ -109,7 +109,7 @@ def main() -> None:
         target_w = round(fg_px * 0.50)
         target_h = round(target_w * tight_w.height / tight_w.width)
         scaled_w = tight_w.resize((target_w, target_h), Image.LANCZOS)
-        bias = round(fg_px * 0.02)  # 光学下移 ~2dp
+        bias = round(fg_px * 0.01)  # 光学下移 ~1dp（2% 会偏下）
         fg.alpha_composite(
             scaled_w,
             ((fg_px - target_w) // 2, (fg_px - target_h) // 2 + bias))
