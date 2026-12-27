@@ -188,13 +188,38 @@ class RemoteController extends ChangeNotifier {
       pairingNote = null;
       authMessage = null;
       notifyListeners();
-      refreshSessions();
+      unawaited(_onReadyReconnected());
     } else {
-      if (s == PfConnectionStatus.disconnected) {
-        snapshot = null;
-      }
+      // 断开时保留最后一份快照（陈旧消息仍可看），恢复后自动重订阅刷新
       notifyListeners();
     }
+  }
+
+  /// 连上（含断线重连）后：刷新会话列表 + 自动重订阅当前会话。
+  Future<void> _onReadyReconnected() async {
+    await refreshSessions();
+    final PfClient? c = _client;
+    if (c == null || !c.isReady) return;
+    final String key = activeKey.isNotEmpty ? activeKey : (snapshot?.key ?? '');
+    if (key.isEmpty) return;
+    try {
+      final PfSnapshot snap = await c.subscribe(key);
+      if (!identical(_client, c)) return;
+      activeKey = snap.key.isNotEmpty ? snap.key : key;
+      snapshot = snap;
+      notifyListeners();
+    } on PfRemoteError catch (e) {
+      if (e.code == PfErrorCodes.notLoaded) {
+        await openSession(key);
+      }
+    } catch (_) {}
+  }
+
+  /// APP 回到前台：不等退避计时器，立刻重连（Android 后台会挂起网络）。
+  void onAppResumed() {
+    final PfClient? c = _client;
+    if (c == null || pairing == null) return;
+    c.reconnectNow();
   }
 
   void _onAuthFail(PfAuthFail fail) {
@@ -251,9 +276,11 @@ class RemoteController extends ChangeNotifier {
         }
       }
     } on PfRemoteError catch (e) {
-      _toast('刷新会话失败：${e.message}');
-    } catch (e) {
-      _toast('刷新会话失败：$e');
+      if (!_isNetworkError(e.code)) {
+        _toast('刷新会话失败：${e.message}');
+      }
+    } catch (_) {
+      // 网络抖动不刷屏：重连成功后会自动再刷
     } finally {
       loadingSessions = false;
       notifyListeners();
@@ -271,10 +298,8 @@ class RemoteController extends ChangeNotifier {
       authMessage = null;
       notifyListeners();
     } on PfRemoteError catch (e) {
-      _toast('打开会话失败：${e.message}');
-    } catch (e) {
-      _toast('打开会话失败：$e');
-    }
+      if (!_isNetworkError(e.code)) _toast('打开会话失败：${e.message}');
+    } catch (_) {}
   }
 
   Future<void> newSession() async {
@@ -294,21 +319,26 @@ class RemoteController extends ChangeNotifier {
         notifyListeners();
       }
     } on PfRemoteError catch (e) {
-      _toast('新建会话失败：${e.message}');
-    } catch (e) {
-      _toast('新建会话失败：$e');
-    }
+      if (!_isNetworkError(e.code)) _toast('新建会话失败：${e.message}');
+    } catch (_) {}
   }
 
-  Future<void> sendText(String text) async {
+  static bool _isNetworkError(String code) =>
+      code == 'disconnected' ||
+      code == 'peer_lost' ||
+      code == 'closed' ||
+      code == PfErrorCodes.unauthenticated;
+
+  /// 返回是否已被电脑端受理（false 时 UI 保留输入框文字，静默等重连）。
+  Future<bool> sendText(String text) async {
     final PfClient? c = _client;
     final String t = text.trim();
-    if (c == null || !c.isReady || t.isEmpty) return;
+    if (c == null || !c.isReady || t.isEmpty) return false;
     if (activeKey.isEmpty) {
       await newSession();
     }
     final String key = activeKey;
-    if (key.isEmpty) return;
+    if (key.isEmpty) return false;
     try {
       if (snapshot?.busy == true) {
         await c.steer(key, t);
@@ -320,10 +350,12 @@ class RemoteController extends ChangeNotifier {
         // prompt 之后进入运行态；立即拉一次快照让 UI 有反馈
         unawaited(_refreshSnapshotSoon(key));
       }
+      return true;
     } on PfRemoteError catch (e) {
-      _toast('发送失败：${e.message}');
-    } catch (e) {
-      _toast('发送失败：$e');
+      if (!_isNetworkError(e.code)) _toast('发送失败：${e.message}');
+      return false;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -346,10 +378,8 @@ class RemoteController extends ChangeNotifier {
     try {
       await c.abort(activeKey);
     } on PfRemoteError catch (e) {
-      _toast('中止失败：${e.message}');
-    } catch (e) {
-      _toast('中止失败：$e');
-    }
+      if (!_isNetworkError(e.code)) _toast('中止失败：${e.message}');
+    } catch (_) {}
   }
 
   void _toast(String msg) {

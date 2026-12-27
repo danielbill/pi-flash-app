@@ -16,7 +16,7 @@ class ChatPage extends StatefulWidget {
   State<ChatPage> createState() => _ChatPageState();
 }
 
-class _ChatPageState extends State<ChatPage> {
+class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
   StreamSubscription<String>? _toastSub;
@@ -27,17 +27,27 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _toastSub = c.toasts.listen(_showToast);
     c.addListener(_onControllerChanged);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _toastSub?.cancel();
     c.removeListener(_onControllerChanged);
     _input.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// APP 从后台切回前台：Android 会挂起后台网络，立刻重连不等退避。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      c.onAppResumed();
+    }
   }
 
   void _showToast(String msg) {
@@ -110,8 +120,8 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _send() async {
     final String text = _input.text.trim();
     if (text.isEmpty || !c.isReady) return;
-    _input.clear();
-    await c.sendText(text);
+    final bool ok = await c.sendText(text);
+    if (ok) _input.clear();
   }
 
   Future<void> _editPassword() async {
@@ -168,20 +178,6 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
-  String _statusText() {
-    switch (c.status) {
-      case PfConnectionStatus.ready:
-        final PfServerInfo? s = c.server;
-        return s == null ? '在线' : '在线 · ${s.hostname} · v${s.version}';
-      case PfConnectionStatus.authenticating:
-        return '认证中…';
-      case PfConnectionStatus.connecting:
-        return '连接中…';
-      case PfConnectionStatus.disconnected:
-        return '已断开，自动重连中…';
-    }
-  }
-
   bool get _online => c.status == PfConnectionStatus.ready;
 
   @override
@@ -191,18 +187,7 @@ class _ChatPageState extends State<ChatPage> {
     final String title = _title(snap);
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(
-              _statusText(),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: _online ? Colors.green.shade400 : theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: <Widget>[
           IconButton(
             tooltip: '刷新会话',
@@ -296,40 +281,29 @@ class _ChatPageState extends State<ChatPage> {
 
   Widget _buildBody(ThemeData theme, PfSnapshot? snap) {
     if (snap == null) {
-      final bool offline = !_online;
+      if (!_online) {
+        // 连接态不打扰用户：静默重连，只给一个无文字的加载指示
+        return const Center(child: CircularProgressIndicator());
+      }
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              if (offline) ...<Widget>[
-                const CircularProgressIndicator(),
-                const SizedBox(height: 16),
-                Text(_statusText(), style: theme.textTheme.titleMedium),
-                const SizedBox(height: 8),
-                Text(
-                  '确认电脑上的 Pi-Flash 已用 PI_FLASH_REMOTE=1 启动，且手机与电脑填的是同一份配对信息。',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ] else ...<Widget>[
-                Icon(
-                  Icons.forum_outlined,
-                  size: 48,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(height: 12),
-                Text('选择左侧会话，或新建一个会话', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 12),
-                FilledButton.tonalIcon(
-                  onPressed: () => c.newSession(),
-                  icon: const Icon(Icons.add_comment_outlined),
-                  label: const Text('新建会话'),
-                ),
-              ],
+              Icon(
+                Icons.forum_outlined,
+                size: 48,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: 12),
+              Text('选择左侧会话，或新建一个会话', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: () => c.newSession(),
+                icon: const Icon(Icons.add_comment_outlined),
+                label: const Text('新建会话'),
+              ),
             ],
           ),
         ),
@@ -392,15 +366,12 @@ class _ChatPageState extends State<ChatPage> {
             Expanded(
               child: TextField(
                 controller: _input,
-                enabled: enabled,
                 minLines: 1,
                 maxLines: 5,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _send(),
                 decoration: InputDecoration(
-                  hintText: enabled
-                      ? (busy ? '插话（steer）…' : '发消息给 Pi-Flash…')
-                      : '未连接…',
+                  hintText: busy ? '插话（steer）…' : '发消息给 Pi-Flash…',
                   border: const OutlineInputBorder(),
                   isDense: true,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -473,12 +444,14 @@ class _ChatPageState extends State<ChatPage> {
             Expanded(
               child: c.sessions.isEmpty
                   ? Center(
-                      child: Text(
-                        _online ? '暂无会话' : _statusText(),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
+                      child: _online
+                          ? Text(
+                              '暂无会话',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
                     )
                   : ListView.builder(
                       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -544,14 +517,13 @@ class _ChatPageState extends State<ChatPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Text(
-                    _online
-                        ? '电脑：${c.server?.hostname ?? '-'} · v${c.server?.version ?? '-'}'
-                        : _statusText(),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  if (_online)
+                    Text(
+                      '电脑：${c.server?.hostname ?? '-'}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
                   Row(
                     children: <Widget>[
                       TextButton(onPressed: _openPairingSettings, child: const Text('配对设置')),
