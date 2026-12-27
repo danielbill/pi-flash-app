@@ -214,8 +214,8 @@ class RemoteController extends ChangeNotifier {
   PfServerInfo? get remoteServer => _remoteSlot.client?.server;
   Stream<String> get toasts => _toasts.stream;
 
-  bool get loadingSessions =>
-      _localSlot.loadingSessions || _remoteSlot.loadingSessions;
+  /// 当前后端是否正在拉会话列表（就绪后、列表回来前 UI 保持加载态，不闪空态）。
+  bool get loadingSessions => _slot.loadingSessions;
 
   String? get authMessage => _remoteSlot.authMessage;
 
@@ -457,8 +457,6 @@ class RemoteController extends ChangeNotifier {
             ? list.activeKey
             : (slot.sessions.isNotEmpty ? slot.sessions.first.key : '');
         if (want.isNotEmpty) {
-          slot.loadingSessions = false;
-          notifyListeners();
           await openSession(want, backend: slot.kind);
           return;
         }

@@ -340,8 +340,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   Widget _buildBody(ThemeData theme, PfSnapshot? snap) {
     if (snap == null) {
-      if (!_online) {
-        // 连接态不打扰用户：静默重连，只给一个无文字的加载指示
+      if (!_online || c.loadingSessions) {
+        // 连接态/列表未回来不打扰用户：静默重连，只给一个无文字的加载指示
         return const Center(child: CircularProgressIndicator());
       }
       return Center(
@@ -356,7 +356,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
               const SizedBox(height: 12),
-              Text('选择左侧会话，或新建一个会话', style: theme.textTheme.titleMedium),
+              Text('还没有会话，新建一个开始', style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
               FilledButton.tonalIcon(
                 onPressed: _newSession,
