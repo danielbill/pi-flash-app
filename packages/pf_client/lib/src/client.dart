@@ -141,6 +141,31 @@ class PfClient {
     }
   }
 
+  /// 立即丢弃当前连接并重连（APP 回到前台/网络恢复时调用，不等退避计时）。
+  void reconnectNow() {
+    if (_closedByUser) return;
+    _gen++; // 作废旧连接的后续回调
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _handshakeTimer?.cancel();
+    _handshakeTimer = null;
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    _opening = false;
+    _paired = false;
+    _backoff = _minBackoff;
+    final WebSocket? ws = _ws;
+    _ws = null;
+    _failPending(PfRemoteError('disconnected', '主动重连'));
+    _setStatus(PfConnectionStatus.disconnected);
+    if (ws != null) {
+      try {
+        unawaited(ws.close());
+      } catch (_) {}
+    }
+    unawaited(_open());
+  }
+
   /// 关闭并停止重连。
   Future<void> close() async {
     _closedByUser = true;

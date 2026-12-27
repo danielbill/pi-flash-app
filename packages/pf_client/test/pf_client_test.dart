@@ -581,6 +581,25 @@ void main() {
       expect(pf.sockets.length, greaterThanOrEqualTo(2));
     });
 
+    test('reconnectNow 立刻重连（不等退避）', () async {
+      final Future<void> ready = client.statusStream
+          .firstWhere((s) => s == PfConnectionStatus.ready)
+          .then((_) {});
+      client.connect();
+      await ready.timeout(const Duration(seconds: 3));
+      expect(pf.helloCount, 1);
+
+      final Future<void> ready2 = client.statusStream
+          .firstWhere((s) => s == PfConnectionStatus.ready)
+          .then((_) {});
+      final Stopwatch sw = Stopwatch()..start();
+      client.reconnectNow();
+      await ready2.timeout(const Duration(seconds: 3));
+      sw.stop();
+      expect(pf.helloCount, 2);
+      expect(sw.elapsedMilliseconds, lessThan(1000));
+    });
+
     test('ping 帧回 pong（二进制）', () async {
       final Future<void> ready = client.statusStream
           .firstWhere((s) => s == PfConnectionStatus.ready)
