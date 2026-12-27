@@ -49,12 +49,16 @@ void main() {
     expect(find.text('收到：集成测试消息'), findsWidgets);
 
     // 打开抽屉，切到第二个会话
-    final Finder drawerButton = find.byTooltip('Open navigation menu');
-    if (drawerButton.evaluate().isNotEmpty) {
-      await tester.tap(drawerButton);
-    } else {
-      await tester.tap(find.byType(DrawerButton));
-    }
+    final List<Finder> drawerButtons = <Finder>[
+      find.byTooltip('打开导航菜单'),
+      find.byTooltip('Open navigation menu'),
+      find.byType(DrawerButton),
+    ];
+    final Finder drawerButton = drawerButtons.firstWhere(
+      (Finder f) => f.evaluate().isNotEmpty,
+      orElse: () => drawerButtons.first,
+    );
+    await tester.tap(drawerButton);
     await tester.pump(const Duration(milliseconds: 300));
     await pumpUntil(tester, find.text('另一个会话'), reason: '抽屉会话列表');
     await tester.tap(find.text('另一个会话'));
