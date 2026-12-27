@@ -47,7 +47,19 @@ NEW_RUNPATH = b"$ORIGIN/../lib"
 
 # ---------- ELF RUNPATH 原位改写 ----------
 
-def patch_runpath_bytes(d: bytes) -> bytes | None:
+def runpath_for(path: str) -> bytes:
+    """按文件所在层算到 usr/lib 的相对 RUNPATH（库都在 usr/lib）。
+    usr/bin/git → $ORIGIN/../lib；usr/libexec/git-core/git-remote-http → $ORIGIN/../../lib；
+    usr/lib/x.so → $ORIGIN（旧版统一写 ../lib，libexec 下会指到不存在的 usr/libexec/lib）。"""
+    parts = path.rsplit("/", 1)[0].split("/")
+    if parts[0] == "usr" and len(parts) >= 2:
+        if parts[1] == "lib":
+            return b"$ORIGIN" if len(parts) == 2 else b"$ORIGIN/" + b"../" * (len(parts) - 1) + b"lib"
+        return b"$ORIGIN/" + b"../" * (len(parts) - 1) + b"lib"
+    return b"$ORIGIN/../lib"
+
+
+def patch_runpath_bytes(d: bytes, new_runpath: bytes = b"$ORIGIN/../lib") -> bytes | None:
     """返回改写后的字节；非 ELF64/无 RUNPATH/已改/放不下 → None。"""
     if len(d) < 64 or d[:4] != b"\x7fELF" or d[4] != 2:
         return None
@@ -78,11 +90,11 @@ def patch_runpath_bytes(d: bytes) -> bytes | None:
             s0 = strtab_off + val
             s1 = d.index(b"\0", s0)
             old = bytes(d[s0:s1])
-            if old == NEW_RUNPATH:
+            if old == new_runpath:
                 return None
-            if len(NEW_RUNPATH) > len(old):
+            if len(new_runpath) > len(old):
                 return None
-            d[s0 : s1 + 1] = NEW_RUNPATH + b"\0" * (len(old) - len(NEW_RUNPATH) + 1)
+            d[s0 : s1 + 1] = new_runpath + b"\0" * (len(old) - len(new_runpath) + 1)
             return bytes(d)
     return None
 
@@ -189,7 +201,7 @@ class Tree:
                 data = tf.extractfile(m).read()
                 kind = "file"
                 if patch_elf and data[:4] == b"\x7fELF" and b"\0" in data[:4096]:
-                    patched = patch_runpath_bytes(data)
+                    patched = patch_runpath_bytes(data, runpath_for(path))
                     if patched is not None:
                         data = patched
                         n_patch += 1

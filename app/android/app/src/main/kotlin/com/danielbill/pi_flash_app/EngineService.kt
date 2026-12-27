@@ -108,6 +108,11 @@ class EngineService : Service() {
             "PF_BRIDGE_TOKEN" to token,
             "PI_CODING_AGENT_DIR" to File(home, ".pi/agent").path,
             "SSL_CERT_FILE" to File(usr, "etc/tls/cert.pem").path,
+            // Termux 版 git 编译死的 prefix 是 /data/data/com.termux/files/usr，装到 files/runtime/usr 后要用环境变量指回
+            "GIT_EXEC_PATH" to File(usr, "libexec/git-core").path,
+            "GIT_TEMPLATE_DIR" to File(usr, "share/git-core/templates").path,
+            "GIT_SSL_CAINFO" to File(usr, "etc/tls/cert.pem").path,
+            "OPENSSL_CONF" to File(usr, "etc/tls/openssl.cnf").path,
         )
         val pb = ProcessBuilder(node.path, bridge.path)
             .directory(home)
