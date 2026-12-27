@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12+ 系统 SplashScreen：黑底 + 居中 PF logo -->
-    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
-        <item name="android:windowSplashScreenBackground">@android:color/black</item>
+    <!-- Android 12+ 系统 SplashScreen：主题底色 + PF logo；颜色/水印按日夜自动解析 -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowSplashScreenBackground">@color/pf_splash_bg</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_logo</item>
         <item name="android:windowBackground">@drawable/launch_background</item>
     </style>
-    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
-        <item name="android:windowBackground">@android:color/black</item>
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@color/pf_splash_bg</item>
     </style>
 </resources>

@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 启动窗口主题：黑屏 + 居中 PF logo（launch_background） -->
+    <!-- 深色（night owl）：同结构，颜色/水印由 values-night 与 drawable-night 解析 -->
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
     </style>
-    <!-- Flutter UI 初始化期间的窗口主题 -->
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowBackground">@color/pf_splash_bg</item>
     </style>
 </resources>
