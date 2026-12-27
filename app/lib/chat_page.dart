@@ -124,7 +124,14 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   Future<void> _send() async {
     final String text = _input.text.trim();
-    if (text.isEmpty || !c.isReady) return;
+    if (text.isEmpty) return;
+    if (!c.isReady) {
+      // 不转圈也不丢字：引擎未就绪时文字保留在输入框，提示一下
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('引擎启动中，稍后再发')));
+      return;
+    }
     final bool ok = await c.sendText(text);
     if (ok) _input.clear();
   }
@@ -164,12 +171,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => ConnectPage(controller: c)),
     );
-  }
-
-  /// 新建会话：在当前视图的后端（手机/桌面）里建。
-  Future<void> _newSession() async {
-    if (!c.isReady) return;
-    await c.newSession(backend: c.backend);
   }
 
   void _openSettingsFromDrawer() {
@@ -295,13 +296,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       child: Row(
         children: <Widget>[
           if (c.localError == null)
-            SizedBox(
-              width: 12,
-              height: 12,
-              child: p != null && p > 0
-                  ? CircularProgressIndicator(strokeWidth: 2, value: p)
-                  : const CircularProgressIndicator(strokeWidth: 2),
-            )
+            const SizedBox(width: 12, height: 12)
           else
             AppIcon('alert', size: 14, color: theme.colorScheme.error),
           const SizedBox(width: 10),
@@ -319,12 +314,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
       child: Row(
         children: <Widget>[
-          const SizedBox(
-            width: 12,
-            height: 12,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               label.isEmpty ? '思考中…' : label,
@@ -339,34 +329,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   Widget _buildBody(ThemeData theme, PfSnapshot? snap) {
+    // 打开就是页面，不等引擎：未就绪/列表未回来也直接显示空会话视图，不转圈。
+    // 引擎就绪后自动切到老会话。
     if (snap == null) {
-      if (!_online || c.loadingSessions) {
-        // 连接态/列表未回来不打扰用户：静默重连，只给一个无文字的加载指示
-        return const Center(child: CircularProgressIndicator());
-      }
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              AppIcon(
-                'messages-square',
-                size: AppIconSize.display,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(height: 12),
-              Text('还没有会话，新建一个开始', style: theme.textTheme.titleMedium),
-              const SizedBox(height: 12),
-              FilledButton.tonalIcon(
-                onPressed: _newSession,
-                icon: const AppIcon('icon-new-chat'),
-                label: const Text('新建会话'),
-              ),
-            ],
-          ),
-        ),
-      );
+      return const _EmptySessionView();
     }
     final List<Widget> children = <Widget>[];
     children.addAll(buildMessageChildren(context, snap, live: _online));
@@ -379,7 +345,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   /// 输入栏：桌面 composer 胶囊（bgPanel 底 + 1px border + 圆角 16 + 圆形主色发送键）。
   Widget _buildComposer(PfColors pf, PfSnapshot? snap) {
-    final bool enabled = _online;
     final bool busy = snap?.busy == true;
     return SafeArea(
       top: false,
@@ -417,7 +382,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 child: _CircleIconButton(
                   icon: 'stop',
                   tooltip: '中止',
-                  onTap: enabled ? () => c.abort() : null,
+                  onTap: _online ? () => c.abort() : null,
                 ),
               ),
             Padding(
@@ -425,13 +390,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               child: Tooltip(
                 message: busy ? '插话' : '发送',
                 child: Material(
-                  color: enabled
-                      ? pf.accent
-                      : pf.accent.withValues(alpha: 0.3),
+                  color: pf.accent,
                   shape: const CircleBorder(),
                   child: InkWell(
                     customBorder: const CircleBorder(),
-                    onTap: enabled ? _send : null,
+                    onTap: _send,
                     child: SizedBox(
                       width: 40,
                       height: 40,
@@ -453,6 +416,27 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
+}
+
+class _EmptySessionView extends StatelessWidget {
+  const _EmptySessionView();
+
+  @override
+  Widget build(BuildContext context) {
+    final PfColors pf = PfColors.of(context);
+    return ListView(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 48),
+          child: Text(
+            '还没有消息，发一句试试',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: PfText.body, color: pf.textDim),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _CircleIconButton extends StatelessWidget {
