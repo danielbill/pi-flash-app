@@ -27,6 +27,7 @@ docs/           契约与设计笔记
 - 密钥/token 不入仓、不落日志
 - **图标统一用桌面 PF 同款 SVG**：`app/assets/icons/` 直接拷自 PF 的 `crates/app/assets/icons`（139 个），
   用 `AppIcon('name')`（`lib/app_icon.dart`）渲染，不再用 Material `Icons.*`；缺图标先从 PF 同步拷过来
+- **UI 令牌唯一来源 `docs/移动端UI规范.md`**：颜色/字号/间距/圆角只能从 `app/lib/pf_theme.dart`（`PfColors`/`PfText`/`PfSpace`/`PfRadius`/`PfSyntax`）取，禁止裸 `Color(0x..)`、裸字号/间距（工具卡状态绿红 4 个硬编码常量除外，已在 PfColors 里）；markdown 走 `markdown_view.dart`，会话消息走 `message_view.dart`
 - 快进 origin/main，只暂存明确路径，禁 `git add .`
 
 ## 验证

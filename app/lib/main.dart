@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'chat_page.dart';
 import 'connect_page.dart';
+import 'pf_theme.dart';
 import 'remote_controller.dart';
 
 void main() {
@@ -34,22 +35,11 @@ class _PiFlashAppState extends State<PiFlashApp> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData dark = ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF3B82F6),
-        brightness: Brightness.dark,
-      ),
-      useMaterial3: true,
-    );
-    final ThemeData light = ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3B82F6)),
-      useMaterial3: true,
-    );
     return MaterialApp(
       title: 'PiFlash',
       debugShowCheckedModeBanner: false,
-      theme: light,
-      darkTheme: dark,
+      theme: pfThemeData(Brightness.light),
+      darkTheme: pfThemeData(Brightness.dark),
       themeMode: ThemeMode.system,
       home: AnimatedBuilder(
         animation: controller,

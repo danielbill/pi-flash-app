@@ -96,7 +96,7 @@ class _ConnectPageState extends State<ConnectPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  AppIcon('smartphone', size: 56, color: theme.colorScheme.primary),
+                  AppIcon('smartphone', size: AppIconSize.display, color: theme.colorScheme.primary),
                   const SizedBox(height: 12),
                   Text(
                     'PiFlash',
@@ -191,7 +191,7 @@ class _ConnectPageState extends State<ConnectPage> {
                             height: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const AppIcon('plug', size: 18),
+                        : const AppIcon('plug'),
                     label: Text(_submitting ? '连接中…' : '连接'),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
