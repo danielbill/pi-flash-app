@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 启动窗口主题：主题色底 + 淡色 PF logo 水印（launch_background） -->
-    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+    <!-- 启动页对齐桌面 splash_view：深炭灰底 #202020 + 居中 logo（launch_background） -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
     </style>
-    <!-- Flutter UI 初始化期间的窗口主题：同主题底色，避免闪色 -->
-    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+    <!-- Flutter UI 初始化期间的窗口主题：同启动页底色，避免闪色 -->
+    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@color/pf_splash_bg</item>
     </style>
 </resources>

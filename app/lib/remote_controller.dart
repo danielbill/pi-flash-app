@@ -115,7 +115,11 @@ class RemoteController extends ChangeNotifier {
   PfServerInfo? get server => _client?.server;
   Stream<String> get toasts => _toasts.stream;
 
+  /// 启动页最短展示（对齐桌面 startup.rs MIN_SPLASH = 500ms）。
+  static const Duration _minSplash = Duration(milliseconds: 500);
+
   Future<void> init() async {
+    final Stopwatch sw = Stopwatch()..start();
     try {
       final Pairing? p = await _store.load();
       if (p != null) {
@@ -129,6 +133,10 @@ class RemoteController extends ChangeNotifier {
         );
       }
     } finally {
+      final int remain = _minSplash.inMilliseconds - sw.elapsedMilliseconds;
+      if (remain > 0) {
+        await Future<void>.delayed(Duration(milliseconds: remain));
+      }
       booted = true;
       notifyListeners();
     }

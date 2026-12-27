@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 启动页对齐桌面加载页：主题色底 + 文字色低 alpha PF logo 水印
-     （颜色令牌见 tool/gen_brand_assets.py，源自 PF appearance/theme.rs） -->
+<!-- 启动页对齐桌面 splash_view（startup.rs）：#202020 深炭灰底 + 居中 logo #A1A1A1（106dp 盒） -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/pf_splash_bg" />
     <item>
