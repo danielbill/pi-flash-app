@@ -183,6 +183,17 @@ class RemoteController extends ChangeNotifier {
   PfBackend get backend => activeBackend;
   bool get isLocal => activeBackend == PfBackend.local;
 
+  /// 菜单「手机 | 桌面」切换栏：只切视图（两后端并行、各槽状态保留）。
+  /// 桌面未扫码配对前不可切过去。
+  void switchBackend(PfBackend b) {
+    if (b == PfBackend.remote && pairing == null) return;
+    if (activeBackend == b) return;
+    activeBackend = b;
+    notifyListeners();
+    final _Slot slot = _slotOf(b);
+    if (slot.ready) unawaited(_refreshSessionsOf(slot));
+  }
+
   /// 本地引擎安装/启动进度（UI 展示「正在准备引擎…」）。
   double? get localProgress => _local.progress;
   bool get localBusy => _local.installing || _local.starting;
@@ -224,8 +235,9 @@ class RemoteController extends ChangeNotifier {
       if (p != null) {
         pairing = p;
         unawaited(_connectRemote(p));
-      } else {
-        // 没配对：常驻本地引擎
+      }
+      // 本地引擎始终在后台连（手机模式是主路线）；dev 远程专用模式除外
+      if (!devRemoteOnly) {
         unawaited(_connectLocal());
       }
     } finally {

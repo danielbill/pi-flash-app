@@ -70,6 +70,10 @@ class PfColors {
   static const Color toolErrTop = Color(0x40f87171);
   static const Color thinkingBulb = Color(0xffd4a017);
 
+  /// 完成通知/未读点（桌面 NOTICE，两主题同色）与警告点（WARN）。
+  static const Color notice = Color(0xff3aa6d0);
+  static const Color warn = Color(0xfffacc15);
+
   static const PfColors mist = PfColors(
     dark: false,
     bg: Color(0xfff4f8f7),

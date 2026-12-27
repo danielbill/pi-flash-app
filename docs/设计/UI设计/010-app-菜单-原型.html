@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>010 · APP 菜单原型（3 段 · 对齐桌面）</title>
+<style>
+:root{
+  --bg:#f4f8f7; --bg-panel:#e9f0ee; --bg-hover:#e0eae7; --bg-sel:#d7e4df;
+  --border:#afc4ba; --text:#202e2b; --text-muted:#455f56; --text-dim:#52685f;
+  --text-soft:#8a9d95; --text-faint:#a3b0aa; --accent:#1e6559; --accent-hover:#174f46;
+  --chrome:#dfe9e5; --nav:#eef4f1; --danger:#c25460; --notice:#3aa6d0; --warn:#facc15;
+  --bg-subtle:rgba(24,65,50,.04);
+  --r-inline:5px; --r-ctrl:6px; --r-menu:8px;
+  --mono:Consolas,"SF Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#e8ebea;font-family:-apple-system,"PingFang SC","Microsoft YaHei","Segoe UI",Roboto,sans-serif;color:var(--text);
+  display:flex;align-items:center;justify-content:center;gap:48px;padding:24px;min-height:100vh}
+.phone{width:390px;height:844px;background:var(--bg);border-radius:44px;position:relative;overflow:hidden;
+  box-shadow:0 0 0 10px #1b1f1e,0 24px 60px rgba(0,0,0,.35);flex:none}
+.statusbar{height:28px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:12px;color:var(--text-dim);background:var(--chrome)}
+.statusbar .pct{display:flex;align-items:center;gap:4px}
+.statusbar svg{width:14px;height:14px}
+.topbar{height:48px;background:var(--chrome);display:flex;align-items:center;padding:0 2px;position:relative;z-index:1}
+.topbar .title{flex:1;text-align:center;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+.ib{width:40px;height:40px;display:flex;align-items:center;justify-content:center;color:var(--text);cursor:pointer;border-radius:var(--r-ctrl);flex:none;position:relative}
+.ib:active{background:var(--bg-hover)}
+.ib svg{width:20px;height:20px}
+.ib.muted{color:var(--text-muted)}
+.lines2{display:flex;flex-direction:column;gap:6px;align-items:flex-end;width:20px}
+.lines2 i{display:block;height:2px;background:currentColor;border-radius:1px}
+.lines2 i:first-child{width:20px}
+.lines2 i:last-child{width:14px}
+.page{position:absolute;inset:76px 0 0 0;padding:24px 20px;font-size:14px;color:var(--text-soft);line-height:1.7}
+.page .bubble{background:var(--bg-panel);border-radius:12px;padding:12px 14px;margin-bottom:14px;color:var(--text);max-width:80%}
+.page .bubble.user{margin-left:auto;background:#e0efeb}
+.page .cmp{position:absolute;left:16px;right:16px;bottom:22px;height:48px;border:1px solid var(--border);border-radius:16px;background:var(--bg);display:flex;align-items:center;padding:0 6px 0 14px;color:var(--text-faint);font-size:14px}
+.page .cmp .send{margin-left:auto;width:36px;height:36px;border-radius:50%;background:var(--accent)}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.32);opacity:0;pointer-events:none;transition:opacity .22s}
+.scrim.on{opacity:1;pointer-events:auto}
+/* ============ 抽屉 ============ */
+.drawer{position:absolute;top:0;right:0;bottom:0;width:330px;background:var(--nav);border-left:1px solid var(--border);
+  transform:translateX(100%);transition:transform .26s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;z-index:2}
+.drawer.on{transform:none}
+
+/* ── ① 本地|桌面 切换栏 ── */
+.seg{margin:12px 12px 0;height:40px;border:1px solid var(--border);border-radius:var(--r-ctrl);background:var(--bg-panel);
+  display:flex;overflow:hidden;flex:none}
+.seg button{flex:1;border:0;background:transparent;height:100%;display:flex;align-items:center;justify-content:center;gap:6px;
+  font-size:14px;color:var(--text-muted);cursor:pointer;font-family:inherit}
+.seg button.on{background:var(--bg-sel);color:var(--text);font-weight:600}
+.seg button:disabled{color:var(--text-soft);cursor:default}
+.seg button svg{width:18px;height:18px}
+
+/* ── ② 面板内容区（按 tab 切） ── */
+.panel{flex:1;min-height:0;display:none;flex-direction:column}
+.panel.on{display:flex}
+
+/* 项目/会话面板 · 操作区 1 行（对齐桌面 psp 控制栏） */
+.func{padding:8px 10px 0;flex:none}
+.ctrl{display:flex;align-items:center;gap:2px;height:44px}
+.cbtn{height:40px;padding:0 8px;border-radius:var(--r-ctrl);border:0;background:transparent;display:flex;align-items:center;gap:6px;
+  font-size:13px;color:var(--text-muted);cursor:pointer;font-family:inherit;flex:none}
+.cbtn:not(:disabled):active{color:var(--text);background:var(--bg-hover)}
+.cbtn:disabled{color:var(--text-soft);cursor:default}
+.cbtn svg{width:18px;height:18px}
+.cbtn .big{width:19px;height:19px}
+.ctrl .gap{flex:1}
+.iconbtn{width:40px;height:40px;border-radius:var(--r-ctrl);display:flex;align-items:center;justify-content:center;color:var(--text-muted);cursor:pointer;flex:none}
+.iconbtn:active{background:var(--bg-hover);color:var(--text)}
+.iconbtn+.iconbtn{margin-left:-5px}
+.iconbtn svg{width:20px;height:20px}
+.sbar{display:none;margin-top:4px}
+.sbar.on{display:block}
+.search{height:40px;background:var(--bg-panel);border-radius:var(--r-inline);display:flex;align-items:center;padding:0 12px;gap:8px;color:var(--text-faint);font-size:13px}
+.search svg{width:18px;height:18px;flex:none}
+.search input{flex:1;min-width:0;border:0;background:transparent;outline:0;font:inherit;color:var(--text)}
+.search input::placeholder{color:var(--text-faint)}
+/* 列表方式三选下拉（桌面 psp_list_menu 同项） */
+.lmenu{position:absolute;z-index:4;right:10px;top:104px;width:204px;background:var(--bg);border:1px solid var(--border);border-radius:var(--r-menu);
+  box-shadow:0 10px 34px rgba(20,40,34,.16);padding:4px;display:none}
+.lmenu.open{display:block}
+.lmenu button{width:100%;height:44px;border:0;background:transparent;border-radius:var(--r-inline);display:flex;align-items:center;gap:10px;
+  padding:0 10px 0 12px;font-size:13px;color:var(--text);cursor:pointer;font-family:inherit;text-align:left}
+.lmenu button:active{background:var(--bg-hover)}
+.lmenu button.on{background:var(--bg-sel)}
+.lmenu button svg{width:18px;height:18px;flex:none;color:var(--text-dim)}
+.lmenu button .chk{width:16px;height:16px;margin-left:auto;color:var(--text)}
+
+/* 会话列表（对齐桌面 psp） */
+.content{flex:1;min-height:0;overflow-y:auto;padding:6px 10px 10px;scrollbar-width:none}
+.content::-webkit-scrollbar{display:none}
+.prow{height:48px;display:flex;align-items:center;gap:8px;padding:0 10px 0 2px;border-radius:var(--r-menu);cursor:pointer}
+.prow .fico{width:15px;height:15px;flex:none;color:var(--text-dim)}
+.prow .fico svg{width:15px;height:15px}
+.prow .nm{flex:1;min-width:0;font-size:12px;font-weight:500;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow.active .nm{font-weight:700;color:var(--accent)}
+.prow .plus{width:26px;height:26px;flex:none;margin-right:-10px;display:flex;align-items:center;justify-content:center;border-radius:var(--r-ctrl);color:var(--text-dim)}
+.prow .plus:active{background:var(--bg-hover);color:var(--text)}
+.prow .plus svg{width:16px;height:16px}
+.pinhead{height:48px;display:flex;align-items:center;gap:8px;padding:0 10px 0 2px}
+.pinhead svg{width:16px;height:16px;color:var(--text-dim);flex:none}
+.pinhead span{font-size:12px;font-weight:500;color:var(--text-dim)}
+.srow{height:48px;display:flex;align-items:center;gap:8px;padding:0 10px 0 2px;border-radius:var(--r-menu);cursor:pointer;position:relative;flex:none}
+.srow>*{position:relative;z-index:1}
+.srow.sel::before{content:"";position:absolute;left:-4px;right:-4px;top:1px;bottom:1px;border-radius:4px;background:rgba(32,46,43,.10);border:1px solid var(--accent);z-index:0}
+.srow:not(.sel):active::before{content:"";position:absolute;left:-4px;right:-4px;top:1px;bottom:1px;border-radius:4px;background:rgba(32,46,43,.10);z-index:0}
+.srow .slot{width:15px;flex:none;display:flex;align-items:center;justify-content:center}
+.srow .slot svg{width:12px;height:12px;color:var(--accent);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.srow .nd{width:7px;height:7px;border-radius:50%;flex:none}
+.nd.done{background:var(--notice)}.nd.warn{background:var(--warn)}.nd.err{background:var(--danger)}
+.srow .tt{flex:1;min-width:0;font-size:12px;color:var(--text);white-space:nowrap;overflow:hidden}
+.srow .tt.over{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 24px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}
+.srow .tm{flex:none;width:38px;text-align:right;font-size:10px;color:var(--text-faint)}
+.empty{padding:40px 16px;text-align:center;color:var(--text-soft);font-size:12px;line-height:1.6}
+.empty svg{width:48px;height:48px;color:var(--text-faint);margin-bottom:10px}
+
+/* 消息面板（对齐桌面 sysmsg / run_log_row） */
+.msglist{flex:1;min-height:0;overflow-y:auto;margin:0 5px 12px;scrollbar-width:none}
+.msglist::-webkit-scrollbar{display:none}
+.mitem{position:relative}
+.mitem+.mitem::before{content:"";position:absolute;left:12px;right:12px;top:0;height:1px;background:rgba(175,196,186,.4)}
+.mrow{height:48px;display:flex;align-items:center;gap:8px;padding:0 12px}
+.m-slot{width:16px;flex:none;display:flex;align-items:center;justify-content:center}
+.m-slot .nd{width:7px;height:7px;border-radius:50%}
+.m-slot svg{width:12px;height:12px;color:var(--accent);animation:spin 1s linear infinite}
+.m-ico{width:16px;height:16px;flex:none;color:var(--text-dim)}
+.m-ico svg{width:16px;height:16px}
+.m-tt{flex:1;min-width:0;font-size:12px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-tm{flex:none;font-family:var(--mono);font-size:11px;color:var(--text-faint)}
+.mfiles{display:flex;flex-wrap:wrap;gap:6px;padding:2px 12px 6px 36px}
+.mchip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;background:var(--bg-subtle);border:1px solid var(--border);
+  font-family:var(--mono);font-size:9px;color:var(--text);white-space:nowrap;cursor:pointer}
+.mchip svg{width:12px;height:12px;flex:none;color:var(--text-dim)}
+.mitem.dim .m-tt{color:var(--text-dim)}
+.mitem.dim .m-ico{color:var(--text-faint)}
+.mitem.dim .mchip{color:var(--text-dim)}
+
+/* ── ③ 操作栏 tab 栏（对齐桌面 statusbar） ── */
+.tabs{flex:none;height:40px;background:var(--chrome);display:flex;align-items:flex-start;padding-left:12px;gap:2px}
+.tab{width:46px;height:36px;border:1px solid transparent;border-top:0;border-radius:0 0 9px 9px;background:transparent;
+  display:flex;align-items:center;justify-content:center;color:var(--text-muted);cursor:pointer}
+.tab:not(:disabled):active{background:var(--bg-hover)}
+.tab:disabled{color:var(--text-soft);cursor:default}
+.tab.on{background:var(--nav);border-color:rgba(175,196,186,.55);color:var(--accent)}
+
+.tab svg{width:18px;height:18px}
+.tabs .sp{flex:1}
+.setwrap{height:40px;display:flex;align-items:center;padding-right:14px}
+.setbtn{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:7px;color:var(--text-muted);cursor:pointer}
+.setbtn:active{background:var(--bg-hover)}
+.setbtn svg{width:18px;height:18px}
+
+.toast{position:absolute;left:50%;bottom:96px;transform:translateX(-50%) translateY(8px);background:#1f2a28;color:#fff;font-size:12px;padding:8px 12px;border-radius:var(--r-menu);opacity:0;transition:.2s;pointer-events:none;white-space:nowrap;z-index:5}
+.toast.on{opacity:1;transform:translateX(-50%)}
+.notes{width:320px;font-size:13px;line-height:1.6;color:#3b4744}
+.notes h1{font-size:16px;margin-bottom:10px}
+.notes h2{font-size:13px;margin:14px 0 6px;color:#1e6559}
+.notes li{margin-left:18px;margin-bottom:4px}
+.notes code{background:#dfe6e3;padding:1px 5px;border-radius:4px;font-size:12px}
+@media (max-width:800px){.notes{display:none}}
+</style>
+</head>
+<body>
+
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-smartphone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></symbol>
+  <symbol id="i-flat" viewBox="0 0 1024 1024" fill="currentColor"><path d="M128 256a42.666667 42.666667 0 1 1 0-85.333333 42.666667 42.666667 0 0 1 0 85.333333z m0 597.333333a42.666667 42.666667 0 1 1 0-85.333333 42.666667 42.666667 0 0 1 0 85.333333z m0-298.666666a42.666667 42.666667 0 1 1 0-85.333334 42.666667 42.666667 0 0 1 0 85.333334z" fill-opacity=".9"/><path d="M256 256V170.666667h682.666667v85.333333H256z m0 597.333333v-85.333333h682.666667v85.333333H256z m0-298.666666v-85.333334h682.666667v85.333334H256z"/></symbol>
+  <symbol id="i-folderlist" viewBox="56 90 963 827" fill="currentColor" stroke="currentColor" stroke-width="35" stroke-linejoin="round"><path d="M738.06 466.5 436.26 466.5c-2.3 0-3.2-0.5-3.2-1.9 0-3.6 0-29.1 0-34.4 0-2.3 0-2.9 4.9-2.9l354.6 0c5.2 0 6 1.2 6 3 0 9.1 0 28 0 32.3 0 2.5 0 3.9-5.6 3.9l-36 0L738.06 466.5zM437.76 641.7c-4.7 0-4.7-1.3-4.7-4.5 0-5.1 0-27 0-32 0-1.8 0-2.7 5.3-2.7l354.3 0c5.8 0 5.8 1.7 5.8 4.3 0 5.4 0 26.2 0 29.8 0 3.9-0.9 5.1-4.6 5.1L437.76 641.7zM936.36 249c0-8.1-7.8-7.6-7.8-7.6s-398.4 0.3-380.2 0c-12.6 0.3-15.3-6.2-15.3-6.2s-32.2-45.7-41.7-60.8c-4.2-4.3-11.6-6.4-11.6-6.4L141.36 168c-6.1 0-7.9 7.9-7.9 7.9l0 662.6c0 8.8 5.6 9.5 5.6 9.5l793 0.1c4 0 4.3-3.2 4.3-3.2L936.36 249zM897.16 802c0 3.8-3 6.8-6.8 6.8L183.76 808.8c-7.5 0-11.1-8.7-11.1-17.5l-0.1-577.8c0-1.7 0-6.5 4.8-6.5 4.1 0 268.2 0 277.5 0 7.6 0 6.9 1.5 10.4 6.3 11.5 15.5 34.6 46.3 45.4 59.7 5.3 6.6 9.3 6.8 16.7 7.3l362.6 0.3c4 0 7.2 4.5 7.2 9.4L897.16 802z"/><path d="M307.2 424.96l44.032 0 0 44.032-44.032 0 0-44.032Z"/><path d="M307.2 600.064l44.032 0 0 44.032-44.032 0 0-44.032Z"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"/></symbol>
+  <symbol id="i-folder-bookmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M9 13v5l2.5-1.5L14 18v-5z"/></symbol>
+  <symbol id="i-project" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12h.01"/><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M22 13a18.15 18.15 0 0 1-20 0"/><rect width="20" height="14" x="2" y="6" rx="2"/></symbol>
+  <symbol id="i-newchat" viewBox="118 155 824 767" fill="currentColor" stroke="currentColor" stroke-width="20" stroke-linejoin="round"><path d="M187.733333 708.736v-339.626667A127.530667 127.530667 0 0 1 315.306667 241.536h169.813333a25.6 25.6 0 0 1 0 51.2H315.306667c-42.154667 0-76.373333 34.176-76.373334 76.288v339.669333c0 42.154667 34.218667 76.373333 76.373334 76.373334h339.626666c42.154667 0 76.330667-34.218667 76.330667-76.373334v-169.813333a25.6 25.6 0 0 1 51.2 0v169.813333A127.488 127.488 0 0 1 654.933333 836.266667H315.264A127.488 127.488 0 0 1 187.733333 708.693333zM675.968 205.226667a59.605333 59.605333 0 0 1 84.224-0.042667L818.773333 263.68c23.296 23.253333 23.296 60.970667 0.042667 84.224l-276.650667 276.821333a59.648 59.648 0 0 1-30.378666 16.256l-123.562667 24.874667a25.557333 25.557333 0 0 1-30.122667-30.165333l24.96-123.392c2.304-11.52 7.936-22.058667 16.213334-30.336l276.693333-276.778667z m48.042667 36.138666a8.362667 8.362667 0 0 0-11.861334 0l-276.650666 276.864a8.405333 8.405333 0 0 0-2.304 4.266667l-17.322667 85.632 85.845333-17.28a8.362667 8.362667 0 0 0 4.266667-2.304l276.650667-276.778667a8.362667 8.362667 0 0 0 0-11.861333l-58.624-58.538667z"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 14v2.2l1.6 1"/><path d="M16 2v3"/><path d="M21 7.338V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h2.338"/><path d="M3 9h5.859"/><path d="M8 2v3"/><circle cx="16" cy="16" r="6"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-loader" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3.8-7.4"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol>
+  <symbol id="i-filecode" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
+  <symbol id="i-battery" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="10" x="4" y="7" rx="2" ry="2"/><line x1="22" x2="22" y1="11" y2="13"/></symbol>
+</svg>
+
+<div class="phone" id="phone">
+  <div class="statusbar"><span>9:41</span><span class="pct">5G <svg><use href="#i-battery"/></svg></span></div>
+  <div class="topbar">
+    <div style="width:40px"></div>
+    <div class="title">去除图中button和无关信息</div>
+    <div class="ib" id="menuBtn" title="菜单"><span class="lines2"><i></i><i></i></span></div>
+  </div>
+  <div class="page">
+    <div class="bubble user">去除图中button和无关信息</div>
+    <div class="bubble">好的，先定位这几个按钮的来源……</div>
+    <div class="cmp">询问… <span class="send"></span></div>
+  </div>
+  <div class="scrim" id="scrim"></div>
+
+  <div class="drawer" id="drawer">
+    <!-- ① 本地|桌面 切换栏 -->
+    <div class="seg" id="seg">
+      <button class="on" data-v="local"><svg><use href="#i-smartphone"/></svg>手机</button>
+      <button data-v="remote" disabled title="未扫码配对"><svg><use href="#i-monitor"/></svg>桌面</button>
+    </div>
+
+    <!-- ② 面板内容区：tab1 项目/会话面板 -->
+    <div class="panel on" id="panelSession">
+      <!-- 操作区 1 行：会话·项目·任务 左对齐；搜索、列表方式 右对齐 -->
+      <div class="func">
+        <div class="ctrl" id="ctrl">
+          <button class="cbtn" data-k="new"><svg class="big"><use href="#i-newchat"/></svg>会话</button>
+          <button class="cbtn" data-k="project"><svg><use href="#i-project"/></svg>项目</button>
+          <button class="cbtn" data-k="task" disabled><svg><use href="#i-calendar"/></svg>任务</button>
+          <span class="gap"></span>
+          <div class="iconbtn" id="searchBtn" title="搜索"><svg><use href="#i-search"/></svg></div>
+          <div class="iconbtn" id="listBtn" title="列表方式"><svg><use id="listBtnIco" href="#i-flat"/></svg></div>
+        </div>
+        <div class="sbar" id="sbar">
+          <div class="search"><svg><use href="#i-search"/></svg><input id="q" placeholder="搜索会话" autocomplete="off"></div>
+        </div>
+      </div>
+      <div class="lmenu" id="lmenu">
+        <button data-m="grouped"><svg viewBox="56 90 963 827" fill="currentColor" stroke="currentColor" stroke-width="35" stroke-linejoin="round"><use href="#i-folderlist"/></svg>项目分组列表</button>
+        <button data-m="flat" class="on"><svg viewBox="0 0 1024 1024" fill="currentColor"><use href="#i-flat"/></svg>最近会话列表<svg class="chk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button>
+        <button data-m="marked"><svg><use href="#i-bookmark"/></svg>标记会话列表</button>
+      </div>
+      <!-- 会话列表 -->
+      <div class="content" id="content"></div>
+    </div>
+
+    <!-- ② 面板内容区：tab2 消息面板（无操作区，定时任务 log 列表） -->
+    <div class="panel" id="panelMsg">
+      <div class="msglist" id="msglist"></div>
+    </div>
+
+    <!-- ③ 操作栏：tab 栏（对齐桌面 statusbar） -->
+    <div class="tabs" id="tabs">
+      <button class="tab on" data-t="session" title="项目/会话"><svg><use href="#i-project"/></svg></button>
+      <button class="tab" data-t="msg" disabled title="消息"><svg><use href="#i-mail"/></svg></button>
+      <span class="sp"></span>
+      <div class="setwrap"><div class="setbtn" id="settingsBtn" title="设置"><svg><use href="#i-sliders"/></svg></div></div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="notes">
+  <h1>010 · APP 菜单原型（3 段）</h1>
+  <p>点右上角两杠打开。结构严格按 010-app-菜单.md。</p>
+  <h2>① 手机 | 桌面 切换栏</h2>
+  <ul>
+    <li>只切视图，两后端并行；桌面未扫码前为 disabled（灰色不可点）</li>
+  </ul>
+  <h2>② 面板内容区（按 tab 切）</h2>
+  <ul>
+    <li><b>项目/会话面板</b>：操作区 2 行（行1 搜索+列表方式三选下拉 / 行2 项目·任务·会话）+ 会话列表（桌面 psp 对齐；文件树暂不做）</li>
+    <li><b>消息面板</b>：无操作区，定时任务 log 列表（桌面 run_log_row 对齐：状态点 / 类型 icon / 标题 / mono 时间 + 产出文件 chip）</li>
+    <li>「任务」按钮与「消息」tab 暂为 disabled 占位（灰色不可点），不实现</li>
+  </ul>
+  <h2>③ 操作栏 tab 栏</h2>
+  <ul>
+    <li>桌面 statusbar 同形：46 宽连体卡，tab1 项目/会话（briefcase）、tab2 消息（mail）；右端设置钮（sliders-horizontal）</li>
+  </ul>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const sessions = {
+  local: [
+    {p:'置顶', pin:true, t:'PiFlash APP 菜单重设计', tm:'刚刚', st:'run'},
+    {p:'pi-flash', t:'修复 composer 发送后焦点丢失', tm:'5分钟', st:'done', mark:true},
+    {p:'pi-flash', t:'会话分支机制调研', tm:'12分钟'},
+    {p:'pi-flash', t:'psp 拖拽排序持久化', tm:'3小时', st:'done', mark:true},
+    {p:'pi-flash', t:'工具卡失败态配色', tm:'昨天'},
+    {p:'pi-flash-app', t:'远程配对流程', tm:'昨天', st:'warn'},
+    {p:'pi-flash-app', t:'flutter analyze 清零', tm:'2天'},
+    {p:'pi-flash-plugins', t:'mx-search 技能接入', tm:'3天', st:'err'},
+  ],
+  remote: [
+    {p:'置顶', pin:true, t:'观察宏知微周报', tm:'刚刚'},
+    {p:'---harness---', t:'dsh-Go 工作区机制', tm:'8分钟', st:'done'},
+    {p:'---harness---', t:'ZCode 快捷键对齐', tm:'1小时'},
+    {p:'pi-web', t:'pi-web 会话导出', tm:'4小时', st:'warn'},
+    {p:'pi-web', t:'主题切换 bug', tm:'昨天', st:'done'},
+  ]
+};
+const groups = {
+  local: ['pi-flash','pi-flash-app','pi-flash-plugins'],
+  remote: ['---harness---','pi-web']
+};
+const msgs = {
+  local: [
+    {t:'OpenRouter折扣消息', tm:'12-25 08:00', ico:'bot', files:['OpenRouter最新免费与匿名模型.md','OpenRouter监控执行指令.md']},
+    {t:'OpenRouter折扣消息', tm:'12-19 08:02', ico:'bot', files:['OpenRouter最新免费与匿名模型.md']},
+    {t:'OpenRouter折扣消息', tm:'12-18 08:00', ico:'bot', files:['OpenRouter最新免费与匿名模型.md','OpenRouter监控执行指令.md']},
+    {t:'最新国产大模型发布信息', tm:'12-17 08:05', ico:'bot', files:['国产大模型最新消息.md']},
+    {t:'OpenRouter折扣消息', tm:'12-17 08:00', ico:'bot', files:['diff_or.mjs','diff_or.mjs','OpenRouter最新免费与匿名模型.md']},
+    {t:'光计算芯片最新动态', tm:'12-17 08:03', ico:'bot', files:['光计算行业最新动态-26-12-17.md']},
+    {t:'OpenRouter折扣消息', tm:'12-16 08:00', ico:'bot', files:['OpenRouter最新免费与匿名模型.md']},
+    {t:'获取pf下载情况', tm:'12-14 12:06', ico:'filecode', files:[]},
+    {t:'光计算芯片最新动态', tm:'12-13 09:19', ico:'bot', files:['光计算行业最新动态-26-12-13.md']},
+    {t:'最新国产大模型发布信息', tm:'12-12 10:21', ico:'bot', files:['国产大模型最新消息.md']},
+    {t:'获取pf下载情况', tm:'12-12 10:18', ico:'filecode', files:[]},
+  ],
+  remote: [
+    {t:'公众号选题抓取', tm:'12-25 08:30', ico:'bot', files:['公众号选题-12-25.md']},
+    {t:'桌面会话归档清理', tm:'12-22 23:00', ico:'filecode', files:[]},
+  ]
+};
+let view='local', tab='session', listMode='flat', q='';
+const collapsed = {};
+
+function slot(st){
+  if(st==='run') return '<span class="slot"><svg><use href="#i-loader"/></svg></span>';
+  if(st==='done') return '<span class="slot"><span class="nd done"></span></span>';
+  if(st==='warn') return '<span class="slot"><span class="nd warn"></span></span>';
+  if(st==='err') return '<span class="slot"><span class="nd err"></span></span>';
+  return '<span class="slot"></span>';
+}
+function srow(s, sel){
+  return `<div class="srow${sel?' sel':''}" data-t="${s.t}">${slot(s.st)}<span class="tt">${s.t}</span><span class="tm">${s.tm}</span></div>`;
+}
+function prow(g, items){
+  const isC = !!collapsed[g];
+  return `<div class="prow" data-g="${g}"><span class="fico"><svg><use href="#i-${isC?'folder':'folder-open'}"/></svg></span><span class="nm">${g}</span><span class="plus" data-plus="${g}"><svg><use href="#i-newchat"/></svg></span></div>` +
+    (isC ? '' : items.map(s=>srow(s)).join(''));
+}
+function renderSession(){
+  let pool = sessions[view].slice();
+  if(listMode==='marked') pool = pool.filter(s=>s.pin || s.mark);
+  const all = pool.filter(s => !q || s.t.toLowerCase().includes(q) || s.p.toLowerCase().includes(q));
+  let h = '';
+  if(listMode==='grouped' && !q){
+    const pins = all.filter(s=>s.pin);
+    if(pins.length){
+      h += `<div class="pinhead"><svg><use href="#i-folder-bookmark"/></svg><span>置顶</span></div>` + pins.map(s=>srow(s)).join('');
+    }
+    for(const g of groups[view]){
+      const items = all.filter(s=>s.p===g && !s.pin);
+      if(!items.length) continue;
+      h += prow(g, items);
+    }
+  } else {
+    // flat / marked：平铺，pin 排前
+    const pins = all.filter(s=>s.pin), rest = all.filter(s=>!s.pin);
+    if(listMode==='marked'){
+      const marked = rest.filter(s=>s.mark);
+      h = pins.map(s=>srow(s)).join('') + marked.map(s=>srow(s)).join('');
+    } else {
+      h = pins.map(s=>srow(s)).join('') + rest.map(s=>srow(s)).join('');
+    }
+  }
+  if(!h) h = `<div class="empty"><svg><use href="#i-msg"/></svg><br>无匹配会话</div>`;
+  return h;
+}
+function renderMsg(){
+  return msgs[view].map((m,i)=>{
+    const dot = '<span class="m-slot"><span class="nd done"></span></span>';
+    const chips = m.files.length ? `<div class="mfiles">${m.files.map(f=>`<span class="mchip"><svg><use href="#i-file"/></svg>${f}</span>`).join('')}</div>` : '';
+    return `<div class="mitem dim"><div class="mrow">${dot}<span class="m-ico"><svg><use href="#i-${m.ico}"/></svg></span><span class="m-tt">${m.t}</span><span class="m-tm">${m.tm}</span></div>${chips}</div>`;
+  }).join('');
+}
+function render(){
+  $('#content').innerHTML = renderSession();
+  $('#msglist').innerHTML = renderMsg();
+  $('#panelSession').classList.toggle('on', tab==='session');
+  $('#panelMsg').classList.toggle('on', tab==='msg');
+  document.querySelectorAll('#tabs .tab').forEach(b=>b.classList.toggle('on', b.dataset.t===tab));
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on', b.dataset.v===view));
+  document.querySelectorAll('#lmenu button').forEach(b=>b.classList.toggle('on', b.dataset.m===listMode));
+  $('#listBtnIco').setAttribute('href', listMode==='flat' ? '#i-flat' : listMode==='grouped' ? '#i-folderlist' : '#i-bookmark');
+  // 标题溢出渐隐（量宽确认才挂）
+  document.querySelectorAll('.srow .tt').forEach(el=>el.classList.toggle('over', el.scrollWidth > el.clientWidth));
+}
+function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),1400); }
+
+$('#menuBtn').onclick = ()=>{ $('#drawer').classList.add('on'); $('#scrim').classList.add('on'); };
+$('#scrim').onclick = ()=>{ $('#drawer').classList.remove('on'); $('#scrim').classList.remove('on'); $('#lmenu').classList.remove('open'); };
+$('#seg').onclick = e=>{ const b=e.target.closest('button'); if(!b||b.disabled) return; view=b.dataset.v; render(); };
+$('#listBtn').onclick = e=>{ e.stopPropagation(); $('#lmenu').classList.toggle('open'); };
+$('#lmenu').onclick = e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  listMode=b.dataset.m; $('#lmenu').classList.remove('open'); render();
+};
+document.addEventListener('click', e=>{ if(!e.target.closest('#lmenu') && !e.target.closest('#listBtn')) $('#lmenu').classList.remove('open'); });
+$('#ctrl').onclick = e=>{
+  const b=e.target.closest('.cbtn'); if(!b) return;
+  const k=b.dataset.k;
+  toast({project:'打开项目选择器', task:'打开任务管理页', new:'新建会话'}[k]);
+};
+$('#searchBtn').onclick = e=>{
+  e.stopPropagation();
+  const s=$('#sbar'); s.classList.toggle('on');
+  if(s.classList.contains('on')) setTimeout(()=>$('#q').focus(),0);
+};
+$('#tabs').onclick = e=>{ const b=e.target.closest('.tab'); if(!b||b.disabled) return; tab=b.dataset.t; render(); };
+$('#settingsBtn').onclick = ()=> toast('设置');
+$('#q').oninput = e=>{ q=e.target.value.trim().toLowerCase(); if(tab!=='session'){ tab='session'; } render(); };
+$('#content').onclick = e=>{
+  const plus=e.target.closest('.plus');
+  if(plus){ toast('在 '+plus.dataset.plus+' 新建会话'); e.stopPropagation(); return; }
+  const g=e.target.closest('.prow');
+  if(g){ collapsed[g.dataset.g]=!collapsed[g.dataset.g]; render(); return; }
+  const r=e.target.closest('.srow'); if(r){ toast('打开：'+r.dataset.t); $('#scrim').click(); }
+};
+$('#msglist').onclick = e=>{
+  const c=e.target.closest('.mchip'); if(c){ toast('打开文件：'+c.textContent); return; }
+  const r=e.target.closest('.mrow'); if(r){ toast('打开会话：'+r.querySelector('.m-tt').textContent); }
+};
+render();
+</script>
+</body>
+</html>

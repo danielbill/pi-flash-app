@@ -46,6 +46,7 @@
 - 工具卡成功：边框 `#22c55e` 25%，底 4%，工具名 `#16a34a`，顶分隔 20%
 - 工具卡失败：边框 `#f87171` 45%，底 5%，工具名 `#f87171`，顶分隔 25%
 - 思考块展开时灯泡色 `#d4a017`（收起时 `textMuted`）
+- 未读/完成通知点 `notice` `#3aa6d0`、警告点 `warn` `#facc15`（`PfColors.notice` / `PfColors.warn`，两主题同色）
 
 ### 语法高亮（`PfSyntax`，随主题成对）
 映射桌面 `MIST_SYNTAX` / `NIGHT_OWL_SYNTAX` 到 flutter_highlight 的 15 槽

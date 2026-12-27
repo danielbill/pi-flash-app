@@ -81,12 +81,42 @@ class _ConnectPageState extends State<ConnectPage> {
     }
   }
 
+  Future<void> _forget() async {
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('清除配对？'),
+        content: const Text('会断开当前连接并删除手机里保存的会话码和口令。'),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('清除')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await widget.controller.forgetPairing();
+    if (!mounted) return;
+    if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final String? authMsg = widget.controller.authMessage;
     final String? shownError = _error ?? authMsg;
     return Scaffold(
+      appBar: Navigator.of(context).canPop()
+          ? AppBar(
+              backgroundColor: theme.colorScheme.surface,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              leading: IconButton(
+                icon: const AppIcon('chevron-left'),
+                tooltip: '返回',
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            )
+          : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -206,6 +236,14 @@ class _ConnectPageState extends State<ConnectPage> {
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  if (widget.controller.pairing != null) ...<Widget>[
+                    const SizedBox(height: 10),
+                    TextButton.icon(
+                      onPressed: _submitting ? null : _forget,
+                      icon: AppIcon('trash', size: AppIconSize.inline, color: theme.colorScheme.error),
+                      label: Text('清除配对', style: TextStyle(color: theme.colorScheme.error)),
+                    ),
+                  ],
                 ],
               ),
             ),
