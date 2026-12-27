@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_page.dart';
@@ -54,6 +55,8 @@ class _PiFlashAppState extends State<PiFlashApp> {
         animation: controller,
         builder: (BuildContext context, _) {
           if (!controller.configured) {
+            // 调试期免配对：直接进对话页（初始化完自动连本地假 PF）。
+            if (kDebugMode) return ChatPage(controller: controller);
             return ConnectPage(controller: controller);
           }
           return ChatPage(controller: controller);

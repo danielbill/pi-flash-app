@@ -4,23 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pi_flash_app/main.dart' as app;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 模拟器/真机端到端冒烟：连本地假 PF（tools/fake-pf-host.mjs）+ 本地 relay。
+/// 模拟器/真机端到端冒烟：连本地假 PF（relay-worker/scripts/fake-pf-host.mjs）+ 本地 relay。
 /// 运行前需在宿主机起：
 ///   node relay-worker/fc/server.js（PORT=19876）
-///   RELAY=ws://127.0.0.1:19876/ws node tools/fake-pf-host.mjs
+///   RELAY=ws://127.0.0.1:19876/ws node relay-worker/scripts/fake-pf-host.mjs
 /// 模拟器内 10.0.2.2 = 宿主机 loopback。
-const String kRelay = String.fromEnvironment(
-  'PF_TEST_RELAY',
-  defaultValue: 'ws://10.0.2.2:19876/ws',
-);
-const String kCode = String.fromEnvironment(
-  'PF_TEST_CODE',
-  defaultValue: 'testcode_0123456789abcdef',
-);
-const String kPassword = String.fromEnvironment(
-  'PF_TEST_PASSWORD',
-  defaultValue: 'testpassword_0123456789abcdef',
-);
+/// 调试构建免配对：自动用 lib/remote_controller.dart 里的 kDev*（--dart-define=PF_DEV_* 可覆盖）直连。
 
 Future<void> pumpUntil(
   WidgetTester tester,
@@ -39,22 +28,13 @@ Future<void> pumpUntil(
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('配对 → 会话列表 → 打开会话 → 发消息', (WidgetTester tester) async {
+  testWidgets('免配对直连 → 会话列表 → 打开会话 → 发消息', (WidgetTester tester) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.clear();
 
     app.main();
-    await pumpUntil(tester, find.text('远程连接家里电脑上的 Pi-Flash'), reason: '连接页');
 
-    final Finder fields = find.byType(TextField);
-    expect(fields, findsNWidgets(4));
-    await tester.enterText(fields.at(0), kRelay);
-    await tester.enterText(fields.at(1), kCode);
-    await tester.enterText(fields.at(2), kPassword);
-    await tester.pump();
-    await tester.tap(find.text('连接'));
-
-    // 握手 + sessions.list + 自动打开首个会话
+    // 调试构建免配对：自动握手 + sessions.list + 自动打开首个会话
     await pumpUntil(tester, find.text('我是 Pi-Flash 远程演示会话。'),
         reason: '首条会话快照渲染');
     expect(find.text('你好，介绍一下自己'), findsWidgets);
@@ -64,7 +44,8 @@ void main() {
     await tester.enterText(input, '集成测试消息');
     await tester.tap(find.byIcon(Icons.send));
     await pumpUntil(tester, find.text('收到：集成测试消息'), reason: '发送后的回复');
-    expect(find.text('收到：集成测试消息'), findsOneWidget);
+    // 假主机进程跨跑保留历史消息，重复跑会累积多条，不去断言唯一
+    expect(find.text('收到：集成测试消息'), findsWidgets);
 
     // 打开抽屉，切到第二个会话
     final Finder drawerButton = find.byTooltip('Open navigation menu');

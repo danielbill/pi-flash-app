@@ -4,6 +4,22 @@ import 'package:flutter/foundation.dart';
 import 'package:pf_client/pf_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// 调试期免配对默认值：debug 构建且没有已保存配对时，自动用这组凭据连本地假 PF
+/// （宿主机起 relay 19876 + fake-pf-host）。可用 --dart-define=PF_DEV_RELAY=... 覆盖；
+/// release 构建不使用。
+const String kDevRelay = String.fromEnvironment(
+  'PF_DEV_RELAY',
+  defaultValue: 'ws://10.0.2.2:19876/ws',
+);
+const String kDevCode = String.fromEnvironment(
+  'PF_DEV_CODE',
+  defaultValue: 'testcode_0123456789abcdef',
+);
+const String kDevPassword = String.fromEnvironment(
+  'PF_DEV_PASSWORD',
+  defaultValue: 'testpassword_0123456789abcdef',
+);
+
 /// 配对信息（中继地址 + 会话码 + 口令 + 设备名）。
 class Pairing {
   const Pairing({
@@ -98,8 +114,16 @@ class RemoteController extends ChangeNotifier {
 
   Future<void> init() async {
     final Pairing? p = await _store.load();
-    if (p == null) return;
-    await connect(p, save: false);
+    if (p != null) {
+      await connect(p, save: false);
+      return;
+    }
+    if (kDebugMode) {
+      await connect(
+        const Pairing(relay: kDevRelay, code: kDevCode, password: kDevPassword),
+        save: false,
+      );
+    }
   }
 
   /// 连接（先拆旧连接）。[save]=false 用于启动恢复，不重复写盘。

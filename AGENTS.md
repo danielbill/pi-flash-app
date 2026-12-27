@@ -32,3 +32,14 @@ docs/           契约与设计笔记
 - SDK：`D:\sdk\flutter`（PATH 已配；国内镜像 PUB_HOSTED_URL / FLUTTER_STORAGE_BASE_URL）
 - `(cd app && flutter analyze && flutter test)`
 - `(cd packages/pf_client && dart analyze && dart test)`
+
+## 模拟器联调踩坑
+
+- **Impeller 在模拟器上画不出首帧**：Flutter 3.50 + emulator x86_64（gpu host/swiftshader 都一样）卡启动画面，
+  所以 `app/android/app/src/debug/AndroidManifest.xml` 里只对 **debug** 构建设 `EnableImpeller=false`（release 不变）。
+- **调试期免配对**：debug 构建无已保存配对时，自动用 `lib/remote_controller.dart` 的 `kDev*`
+  （默认 `ws://10.0.2.2:19876/ws` + 假主机凭据，可用 `--dart-define=PF_DEV_*` 覆盖）直连，跳过连接页。
+- 端到端冒烟（需先后台起 relay + 假主机，模拟器 10.0.2.2 = 宿主机 loopback）：
+  `node relay-worker/fc/server.js`（PORT=19876）+ `RELAY=ws://127.0.0.1:19876/ws node relay-worker/scripts/fake-pf-host.mjs`，
+  再 `cd app && flutter test integration_test/remote_flow_test.dart -d emulator-5554`。
+  假主机是常驻进程会累积历史消息，断言不要用 findsOneWidget。

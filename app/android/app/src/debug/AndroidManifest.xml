@@ -4,4 +4,11 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <application>
+        <!-- 模拟器（x86_64 emulator）上 Flutter 3.50 Impeller(OpenGLES) 画不出首帧，卡启动画面；
+             仅 debug 构建退回 Skia 渲染，release 保持 Impeller。 -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
+    </application>
 </manifest>
